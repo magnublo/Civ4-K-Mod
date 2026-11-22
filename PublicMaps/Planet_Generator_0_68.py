@@ -32,6 +32,9 @@ v. 0.68 K-Mod-Magnus (2026, written with Claude for the K-Mod-Magnus mod; the pl
   one from a range (1 - 2, 2 - 3, 4 - 5, 6 - 10, 11 - 15, 16 - 20).
 - New option Every resource at least twice: whatever the climate, every resource is on the map at least twice. On by
   default.
+- New options Seafood, Land food, Strategic and Luxury multiplier (1.0 to 5.0): after the game has placed the
+  resources, each type of that kind gets that many times as many. The extra ones go as far from their own kind as
+  random picks allow, with as few other resources around as possible, so they may sit next to other resources.
 - Fixed: a crash in continent growth (part bookkeeping), peaks filling one-plot lakes, and plots near the map's
   x seam and edges in two helpers.
 
@@ -168,6 +171,10 @@ selection_titles = [
 					["Flood plains:","flood_plains",True],
 					["Resources:","bonus_generation",True],
 					["Every resource at least twice:","every_resource",False], #K-Mod-Magnus
+					["Seafood multiplier:","seafood_multiplier",False], #K-Mod-Magnus, the four multipliers: multiplyResources
+					["Land food multiplier:","land_food_multiplier",False],
+					["Strategic multiplier:","strategic_multiplier",False],
+					["Luxury multiplier:","luxury_multiplier",False],
 					]
 # default choices, or first-time choices (later only last-time values should be remembered)
 selection_defaults = [
@@ -193,6 +200,25 @@ selection_defaults = [
 					1, #Flood plains
 					0, #Resources
 					1, #Every resource at least twice (K-Mod-Magnus: Yes)
+					0, #Seafood multiplier (K-Mod-Magnus: 1.0)
+					0, #Land food multiplier
+					0, #Strategic multiplier
+					0, #Luxury multiplier
+					]
+# K-Mod-Magnus: the choices of the four resource multipliers, in percent
+multiplierChoices = [
+					["1.0 (default)",100,False],
+					["1.1",110,False],
+					["1.2",120,False],
+					["1.3",130,False],
+					["1.5",150,False],
+					["2.0",200,False],
+					["2.5",250,False],
+					["3.0",300,False],
+					["3.5",350,False],
+					["4.0",400,False],
+					["4.5",450,False],
+					["5.0",500,False],
 					]
 # (selection_description), (value or random value list), (is included in "random" selection)
 selection_names_and_values = [
@@ -474,6 +500,10 @@ selection_names_and_values = [
 					["No",False,False],
 					["Yes, whatever the climate (default)",True,False],
 					],
+					multiplierChoices, #Seafood multiplier: (K-Mod-Magnus)
+					multiplierChoices, #Land food multiplier:
+					multiplierChoices, #Strategic multiplier:
+					multiplierChoices, #Luxury multiplier:
 					]
 
 continentCount = 1 #initial value
@@ -4242,6 +4272,13 @@ def addGoodies():
 	# K-Mod-Magnus: the resources are on the map by now (addBonuses), the starting plots not yet
 	if getSelValue("every_resource"):
 		ensureEveryResource(2)
+	percents = {}
+	for option, group in resourceMultipliers:
+		percent = getSelValue(option)
+		if percent is not None and percent != 100:
+			percents[group] = percent
+	if len(percents) > 0:
+		multiplyResources(percents)
 	CyPythonMgr().allowDefaultImpl()
 
 def canPlaceGoodyAt(argsList):
@@ -4372,6 +4409,210 @@ def makeStartAreaPlan():
 				j += 1
 	print "Planet Generator: start areas %s" % (plan,)
 	return plan
+
+# K-Mod-Magnus: the map option of each resource multiplier and the group of resources it multiplies (resourceGroup)
+resourceMultipliers = [["seafood_multiplier", "seafood"], ["land_food_multiplier", "land food"], ["strategic_multiplier", "strategic"], ["luxury_multiplier", "luxury"]]
+
+def resourceGroup(info):
+	"""K-Mod-Magnus: luxury (gives happiness), seafood (health, on water), land food (health, on land) or strategic"""
+	cgc = CyGlobalContext()
+	if info.getHappiness() > 0:
+		return "luxury"
+	if info.getHealth() > 0:
+		for t in range(cgc.getNumTerrainInfos()):
+			if info.isTerrain(t) and cgc.getTerrainInfo(t).isWater():
+				return "seafood"
+		return "land food"
+	return "strategic"
+
+def multiplyResources(percents):
+	"""K-Mod-Magnus, the resource multipliers: each resource type of a group in percents (group: percent) gets that
+	percent of what the map has of it (a fraction of one is placed with that chance)."""
+	cgc = CyGlobalContext()
+	cymap = CyMap()
+	dice = cgc.getGame().getMapRand()
+	iW = cymap.getGridWidth()
+	iH = cymap.getGridHeight()
+	wrapX = cymap.isWrapX()
+	wrapY = cymap.isWrapY()
+	numPlots = cymap.numPlots()
+	SPREAD = 8 # plots from its kind: anything farther counts the same
+	SAMPLES = 16
+	plots = []
+	bonus = []
+	waterPlot = []
+	where = {}
+	for i in xrange(numPlots):
+		plot = cymap.plotByIndex(i)
+		plots.append(plot)
+		b = plot.getBonusType(-1)
+		bonus.append(b)
+		waterPlot.append(plot.isWater())
+		if b >= 0:
+			where.setdefault(b, []).append(i)
+
+	def offsets(radius):
+		"(dx, dy, distance) of the plots within radius, distance as the game's plotDistance"
+		result = []
+		for dy in range(-radius, radius + 1):
+			for dx in range(-radius, radius + 1):
+				if abs(dx) > abs(dy):
+					result.append((dx, dy, abs(dx) + abs(dy) // 2))
+				else:
+					result.append((dx, dy, abs(dy) + abs(dx) // 2))
+		return result
+	near = offsets(1)
+	far = offsets(SPREAD)
+
+	def around(i, offs):
+		"(plot index, distance) of the offsets from plot i that are on the map"
+		x = i % iW
+		y = i // iW
+		result = []
+		for dx, dy, d in offs:
+			xx = x + dx
+			yy = y + dy
+			if xx < 0 or xx >= iW:
+				if not wrapX:
+					continue
+				xx = xx % iW
+			if yy < 0 or yy >= iH:
+				if not wrapY:
+					continue
+				yy = yy % iH
+			result.append((yy * iW + xx, d))
+		return result
+
+	neighbourCache = {}
+	def others(i, b):
+		"resources of other kinds than b on the 8 plots around plot i"
+		n = neighbourCache.get(i)
+		if n is None:
+			n = [j for j, d in around(i, near) if d > 0]
+			neighbourCache[i] = n
+		result = 0
+		for j in n:
+			if bonus[j] >= 0 and bonus[j] != b:
+				result += 1
+		return result
+
+	def stamp(distances, i):
+		for j, d in around(i, far):
+			if d < distances[j]:
+				distances[j] = d
+
+	groupTypes = {}
+	need = {}
+	todo = []
+	for b in range(cgc.getNumBonusInfos()):
+		info = cgc.getBonusInfo(b)
+		group = resourceGroup(info)
+		if info.getPlacementOrder() < 0 or not percents.has_key(group):
+			continue
+		groupTypes.setdefault(group, []).append(b)
+		extra = len(where.get(b, [])) * (percents[group] - 100)
+		need[b] = extra // 100
+		if dice.get(100, "Python - Planet Generator: resource multiplier") < extra % 100:
+			need[b] += 1
+		if need[b] > 0:
+			todo.append(b)
+	count = {}
+	onLand = {}
+	minLand = {}
+	home = {}
+	away = {}
+	dist = {}
+	for b in todo:
+		info = cgc.getBonusInfo(b)
+		count[b] = len(where[b])
+		onLand[b] = len([i for i in where[b] if not waterPlot[i]])
+		minLand[b] = info.getMinLandPercent()
+		# a type the game keeps to few landmasses (bArea) fills its own first
+		areas = {}
+		if info.isOneArea():
+			for i in where[b]:
+				areas[plots[i].getArea()] = True
+		home[b] = []
+		away[b] = []
+		for i in xrange(numPlots):
+			if plots[i].canHaveBonus(b, False):
+				if len(areas) == 0 or areas.has_key(plots[i].getArea()):
+					home[b].append(i)
+				else:
+					away[b].append(i)
+		dist[b] = [SPREAD + 1] * numPlots
+		for i in where[b]:
+			stamp(dist[b], i)
+
+	def pick(b, cands):
+		"""of SAMPLES random empty plots of cands the farthest from its kind, of those the one with the fewest
+		other resources around; -1 if none is empty. Taken plots go from cands."""
+		for attempt in range(2):
+			best = -1
+			bestValue = -1
+			found = 0
+			tries = 0
+			while found < SAMPLES and tries < 4 * SAMPLES and len(cands) > 0:
+				tries += 1
+				k = dice.get(len(cands), "Python - Planet Generator: resource multiplier")
+				i = cands[k]
+				if bonus[i] >= 0:
+					cands[k] = cands[-1]
+					cands.pop()
+					continue
+				if waterPlot[i] and minLand[b] > 0 and onLand[b] * 100 // (count[b] + 1) < minLand[b]:
+					continue
+				found += 1
+				value = ((dist[b][i] * 10 + 8 - others(i, b)) * 100) + dice.get(100, "Python - Planet Generator: resource multiplier")
+				if value > bestValue:
+					bestValue = value
+					best = i
+			if best >= 0 or len(cands) == 0:
+				return best
+			cands[:] = [i for i in cands if bonus[i] < 0]
+		return -1
+
+	# all types advance at the same pace (share of their extras), so when the room runs out each is short by the
+	# same share
+	order = []
+	for b in todo:
+		for k in range(need[b]):
+			order.append(((2 * k + 1) * 1000000 // (2 * need[b]), b))
+	order.sort()
+	short = {}
+	for position, b in order:
+		if short.has_key(b):
+			short[b] += 1
+			continue
+		i = pick(b, home[b])
+		if i < 0:
+			i = pick(b, away[b])
+		if i < 0:
+			short[b] = 1
+			continue
+		plots[i].setBonusType(b)
+		bonus[i] = b
+		count[b] += 1
+		if not waterPlot[i]:
+			onLand[b] += 1
+		stamp(dist[b], i)
+
+	for option, group in resourceMultipliers:
+		if not groupTypes.has_key(group):
+			continue
+		before = 0
+		after = 0
+		parts = []
+		for b in groupTypes[group]:
+			n = len(where.get(b, []))
+			added = count.get(b, n) - n
+			before += n
+			after += n + added
+			part = "%s %d+%d" % (cgc.getBonusInfo(b).getType().replace("BONUS_", ""), n, added)
+			if short.has_key(b):
+				part += " (%d short)" % short[b]
+			parts.append(part)
+		print "Planet Generator: %s x%d.%d, %d resources, now %d: %s" % (group, percents[group] // 100, percents[group] % 100 // 10, before, after, ", ".join(parts))
 
 def ensureEveryResource(minCount):
 	"""K-Mod-Magnus, "Every resource at least twice": adds missing resources where they can be (at any latitude),
