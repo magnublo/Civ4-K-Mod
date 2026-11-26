@@ -35,6 +35,8 @@ v. 0.68 K-Mod-Magnus (2026, written with Claude for the K-Mod-Magnus mod; the pl
 - New options Seafood, Land food, Strategic and Luxury multiplier (1.0 to 5.0): after the game has placed the
   resources, each type of that kind gets that many times as many. The extra ones go as far from their own kind as
   random picks allow, with as few other resources around as possible, so they may sit next to other resources.
+- New option Your start latitude (0 to 85 degrees, north or south): you start at the best spot within 2.5 degrees
+  of it, or as near as the land allows; the other civs then start around you as usual.
 - Fixed: a crash in continent growth (part bookkeeping), peaks filling one-plot lakes, and plots near the map's
   x seam and edges in two helpers.
 
@@ -158,6 +160,7 @@ selection_titles = [
 					["Continent scattering:","continent_scattering",False], #do not use auto random generation from array
 					["Relative continent size:","continent_size",True],
 					["Rival civs on your continent:","home_rivals",True], #K-Mod-Magnus (a range is one of its numbers, at random)
+					["Your start latitude:","start_latitude",False], #K-Mod-Magnus: startAtLatitude
 					["Percentage of ocean:","ocean",True],
 					["Land near pole ice:","land_near_ice",True],
 					["Lonely islands:","lonely_islands",True],
@@ -187,6 +190,7 @@ selection_defaults = [
 					2, #Continent scattering
 					1, #Relative continent size
 					0, #Rival civs on your continent
+					0, #Your start latitude (K-Mod-Magnus: Any)
 					8, #Percentage of ocean
 					0, #Land near pole ice
 					4, #Lonely islands
@@ -357,6 +361,27 @@ selection_names_and_values = [
 					["15 rivals",15,False],
 					["20 rivals",20,False],
 					["All other civs",999,False],
+					],
+					[ #Your start latitude: (K-Mod-Magnus) degrees from the equator, north or south
+					["Any (default)",-1,False],
+					["0 (equator)",0,False],
+					["5",5,False],
+					["10",10,False],
+					["15",15,False],
+					["20",20,False],
+					["25",25,False],
+					["30",30,False],
+					["35",35,False],
+					["40",40,False],
+					["45",45,False],
+					["50",50,False],
+					["55",55,False],
+					["60",60,False],
+					["65",65,False],
+					["70",70,False],
+					["75",75,False],
+					["80",80,False],
+					["85",85,False],
 					],
 					[ #Percentage of ocean:
 					["Random (include all)","random",False],
@@ -4854,16 +4879,160 @@ def findStartingArea(argsList):
 		return
 	return area
 
+def startLatitude():
+	"""K-Mod-Magnus: "Your start latitude" in degrees from the equator, -1 for any"""
+	latitude = getSelValue("start_latitude")
+	if latitude is None:
+		return -1
+	return latitude
+
+def rowLatitude(y, iH):
+	"""K-Mod-Magnus: degrees from the equator of row y, 90 at the map's top and bottom edges"""
+	return abs((y + 0.5) * 180.0 / iH - 90.0)
+
+def startAtLatitude(playerID, latitude):
+	"""K-Mod-Magnus: the plot number with the player's best starting value within 2.5 degrees of the latitude, north
+	or south, on its planned continent or else on any continent. The band widens 2.5 degrees at a time until it has
+	one; -1 if no plot qualifies."""
+	global startAreaPlan
+	global continentAreaIDs
+	if startAreaPlan is None:
+		startAreaPlan = makeStartAreaPlan()
+	if continentAreaIDs is None:
+		continentAreaIDs = continentAreas()
+	areas = {}
+	if startAreaPlan.has_key(playerID):
+		areas[startAreaPlan[playerID]] = True
+	else:
+		for a in continentAreaIDs:
+			areas[a] = True
+	cymap = CyMap()
+	player = CyGlobalContext().getPlayer(playerID)
+	# as in CvPlayer::findStartingPlot: its own start would be valued without the rivals around it
+	player.setStartingPlot(None, True)
+	player.AI_updateFoundValues(True)
+	iW = cymap.getGridWidth()
+	iH = cymap.getGridHeight()
+	rows = [] # (degrees from the latitude, row)
+	for y in range(iH):
+		rows.append((abs(rowLatitude(y, iH) - latitude), y))
+	rows.sort()
+	best = -1
+	bestValue = 0
+	band = 2.5
+	for off, y in rows:
+		while best < 0 and off > band:
+			band += 2.5
+		if off > band:
+			break
+		for x in range(iW):
+			plot = cymap.plot(x, y)
+			if plot.isWater() or (len(areas) > 0 and not areas.has_key(plot.getArea())):
+				continue
+			value = plot.getFoundValue(playerID)
+			if value > bestValue:
+				bestValue = value
+				best = cymap.plotNum(x, y)
+	if best >= 0:
+		plot = cymap.plotByIndex(best)
+		print "Planet Generator: player %d starts at %d,%d, latitude %.1f, value %d" % (playerID, plot.getX(), plot.getY(), rowLatitude(plot.getY(), iH), bestValue)
+	return best
+
+def keepTeamsTogether(pinned):
+	"""K-Mod-Magnus: CvGame::normalizeStartingPlotLocations with the players in pinned keeping their starts: the others
+	swap starts while that brings team members closer (the mean path distance within each team, summed; 5 x the plot
+	distance where no path joins them)."""
+	cgc = CyGlobalContext()
+	cymap = CyMap()
+	players = []
+	plots = []
+	for p in range(cgc.getMAX_CIV_PLAYERS()):
+		player = cgc.getPlayer(p)
+		if player.isAlive() and not player.getStartingPlot().isNone():
+			players.append(p)
+			plots.append(player.getStartingPlot())
+	n = len(players)
+	teams = {}
+	for i in range(n):
+		t = cgc.getPlayer(players[i]).getTeam()
+		if not teams.has_key(t):
+			teams[t] = []
+		teams[t].append(i)
+	groups = []
+	for members in teams.values():
+		if len(members) > 1:
+			groups.append(members)
+	if len(groups) == 0:
+		return
+	dist = []
+	for i in range(n):
+		dist.append([0] * n)
+	for i in range(n):
+		for j in range(i):
+			d = cymap.calculatePathDistance(plots[i], plots[j])
+			if d < 0:
+				d = 5 * plotDistance(plots[i].getX(), plots[i].getY(), plots[j].getX(), plots[j].getY())
+			dist[i][j] = d
+			dist[j][i] = d
+	at = range(n) # player i starts at plots[at[i]]
+	def score():
+		total = 0
+		for members in groups:
+			length = 0
+			edges = 0
+			for a in range(len(members)):
+				for b in range(a):
+					length += dist[at[members[a]]][at[members[b]]]
+					edges += 1
+			total += length // edges
+		return total
+	free = []
+	for i in range(n):
+		if players[i] not in pinned:
+			free.append(i)
+	best = score()
+	swapped = True
+	while swapped:
+		swapped = False
+		for a in range(len(free)):
+			for b in range(a):
+				i = free[a]
+				j = free[b]
+				at[i], at[j] = at[j], at[i]
+				s = score()
+				if s < best:
+					best = s
+					swapped = True
+				else:
+					at[i], at[j] = at[j], at[i]
+	for i in range(n):
+		if at[i] != i:
+			cgc.getPlayer(players[i]).setStartingPlot(plots[at[i]], False)
+
 def findStartingPlot(argsList):
 	"Can override to return	the	plot index at which	the	given player should	start"
 	#print "-------- Find starting plot ----------"
 	playerID = argsList[0]
+	latitude = startLatitude() # K-Mod-Magnus
+	if latitude >= 0 and CyGlobalContext().getPlayer(playerID).isHuman():
+		plot = startAtLatitude(playerID, latitude)
+		if plot >= 0:
+			return plot
 	CyPythonMgr().allowDefaultImpl()
 
 def normalizeStartingPlotLocations():
 	"Can override to change	how	starting plots are distributed.	(note, this	function is	called after all starting locs are distributed...)"
 	print "-------- Normalize starting plot locations ----------"
 	if startAreaPlan: # K-Mod-Magnus: the start continents were planned; swapping starts (team games) would undo that
+		return
+	if startLatitude() >= 0:
+		# K-Mod-Magnus: team mates move to the human players, who keep their starts at the latitude
+		cgc = CyGlobalContext()
+		humans = []
+		for p in range(cgc.getMAX_CIV_PLAYERS()):
+			if cgc.getPlayer(p).isAlive() and cgc.getPlayer(p).isHuman():
+				humans.append(p)
+		keepTeamsTogether(humans)
 		return
 	CyPythonMgr().allowDefaultImpl()
 
