@@ -17839,14 +17839,18 @@ void CvGameTextMgr::getGlobeLayerName(GlobeLayerTypes eType, int iOption, CvWStr
 		case SHOW_ALL_RESOURCES:
 			strName = gDLL->getText("TXT_KEY_GLOBELAYER_RESOURCES_EVERYTHING");
 			break;
+		// Strategic, Land food and Seafood (written by Claude): Assets/xml/Text/CIV4GameText_ResourceLayer.xml
 		case SHOW_STRATEGIC_RESOURCES:
-			strName = gDLL->getText("TXT_KEY_GLOBELAYER_RESOURCES_GENERAL");
+			strName = gDLL->getText("TXT_KEY_GLOBELAYER_RESOURCES_STRATEGIC");
 			break;
 		case SHOW_HAPPY_RESOURCES:
 			strName = gDLL->getText("TXT_KEY_GLOBELAYER_RESOURCES_LUXURIES");
 			break;
 		case SHOW_HEALTH_RESOURCES:
-			strName = gDLL->getText("TXT_KEY_GLOBELAYER_RESOURCES_FOOD");
+			strName = gDLL->getText("TXT_KEY_GLOBELAYER_RESOURCES_LAND_FOOD");
+			break;
+		case SHOW_SEAFOOD_RESOURCES:
+			strName = gDLL->getText("TXT_KEY_GLOBELAYER_RESOURCES_SEAFOOD");
 			break;
 		}
 		break;

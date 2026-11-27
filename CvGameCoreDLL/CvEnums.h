@@ -2781,7 +2781,8 @@ enum GlobeLayerResourceOptionTypes
 	SHOW_ALL_RESOURCES,
 	SHOW_STRATEGIC_RESOURCES,
 	SHOW_HAPPY_RESOURCES,
-	SHOW_HEALTH_RESOURCES,
+	SHOW_HEALTH_RESOURCES, // land food (written by Claude): health resources on land
+	SHOW_SEAFOOD_RESOURCES, // seafood (written by Claude): health resources on water
 
 #ifdef _USRDLL
 	NUM_RESOURCE_OPTION_TYPES

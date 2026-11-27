@@ -23617,8 +23617,12 @@ void CvPlayer::getResourceLayerColors(GlobeLayerResourceOptionTypes eOption, std
 				case SHOW_HAPPY_RESOURCES:
 					bOfInterest = (kBonusInfo.getHappiness() != 0 ) && (kBonusInfo.getHealth() == 0);
 					break;
+				// land food and seafood (written by Claude): food on land, and food on water (Clam, Crab, Fish)
 				case SHOW_HEALTH_RESOURCES:
-					bOfInterest = (kBonusInfo.getHappiness() == 0) && (kBonusInfo.getHealth() != 0);
+					bOfInterest = (kBonusInfo.getHappiness() == 0) && (kBonusInfo.getHealth() != 0) && !pLoopPlot->isWater();
+					break;
+				case SHOW_SEAFOOD_RESOURCES:
+					bOfInterest = (kBonusInfo.getHappiness() == 0) && (kBonusInfo.getHealth() != 0) && pLoopPlot->isWater();
 					break;
 
 				}

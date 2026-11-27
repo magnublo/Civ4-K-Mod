@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!-- Options of the Resources layer in the globe view (K-Mod-Magnus, written by Claude): CvGameTextMgr::getGlobeLayerName
+     and CvPlayer::getResourceLayerColors -->
+<Civ4GameText xmlns="http://www.firaxis.com">
+	<TEXT>
+		<Tag>TXT_KEY_GLOBELAYER_RESOURCES_STRATEGIC</Tag>
+		<English>Strategic</English>
+		<French>Strat&#233;giques</French>
+		<German>Strategisch</German>
+		<Italian>Strategiche</Italian>
+		<Spanish>Estrat&#233;gicos</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GLOBELAYER_RESOURCES_LAND_FOOD</Tag>
+		<English>Land food</English>
+		<French>Nourriture (terre)</French>
+		<German>Nahrung (Land)</German>
+		<Italian>Cibo (terra)</Italian>
+		<Spanish>Alimentos (tierra)</Spanish>
+	</TEXT>
+	<TEXT>
+		<Tag>TXT_KEY_GLOBELAYER_RESOURCES_SEAFOOD</Tag>
+		<English>Seafood</English>
+		<French>Nourriture (mer)</French>
+		<German>Nahrung (Meer)</German>
+		<Italian>Cibo (mare)</Italian>
+		<Spanish>Alimentos (mar)</Spanish>
+	</TEXT>
+</Civ4GameText>
