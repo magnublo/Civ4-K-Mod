@@ -10179,10 +10179,11 @@ bool CvUnitAI::AI_prechopForest()
 
 
 // happiness garrison (written by Claude): AUTOMATE_HAPPY_GARRISON, the "Auto-garrison for Happiness" action of units
-// that make a city happier while their owner gets happiness from military units in cities (Hereditary Rule). The unit
-// goes to the owner's city with the lowest happiness surplus (happy minus unhappy citizens), counting the units already
-// on their way there with this action as if they had arrived; among equals, the city that grows soonest (a city that
-// doesn't grow comes last), then the nearest. The city it stands in counts without it. There it fortifies, and the
+// that make a city happier under Hereditary Rule. The unit goes to the owner's city with the lowest happiness surplus
+// (happy minus unhappy citizens), counting the units already on their way there with this action as if they had
+// arrived; among equals, the city that grows soonest (a city that doesn't grow comes last), then the nearest. An owner
+// without a civic that gives happiness per military unit has the surpluses counted as if it had the one that gives the
+// most (Hereditary Rule). The city it stands in counts without it. There it fortifies, and the
 // automation ends. A group goes as a whole, like the other automations (select one unit to send only that one); the
 // group's units all count. (Splitting a group here would end its automation in CvSelectionGroup::deleteUnitNode, and
 // the units of a selection get the command one by one.)
@@ -10193,7 +10194,7 @@ void CvUnitAI::AI_happyGarrisonMove()
 	CvSelectionGroup* pGroup = getGroup();
 	const CvPlayerAI& kOwner = GET_PLAYER(getOwnerINLINE());
 
-	// no longer possible (e.g. another civic): the unit waits for orders
+	// no longer possible (no city left): the unit waits for orders
 	if (!canAutomate(AUTOMATE_HAPPY_GARRISON))
 	{
 		pGroup->setAutomateType(NO_AUTOMATE);
@@ -10255,6 +10256,16 @@ void CvUnitAI::AI_happyGarrisonMove()
 		}
 	}
 
+	// the happiness each unit gives: the owner's, or else that of the civic that gives the most (Hereditary Rule)
+	int iHappyPerUnit = kOwner.getHappyPerMilitaryUnit();
+	if (iHappyPerUnit <= 0)
+	{
+		for (int iCivic = 0; iCivic < GC.getNumCivicInfos(); iCivic++)
+		{
+			iHappyPerUnit = std::max(iHappyPerUnit, GC.getCivicInfo((CivicTypes)iCivic).getHappyPerMilitaryUnit());
+		}
+	}
+
 	// ((surplus, turns to grow), (step distance, city ID)): sorting puts the city to choose first
 	std::vector<std::pair<std::pair<int, int>, std::pair<int, int> > > aCities;
 	for (CvCity* pLoopCity = kOwner.firstCity(&iLoop); pLoopCity != NULL; pLoopCity = kOwner.nextCity(&iLoop))
@@ -10269,7 +10280,7 @@ void CvUnitAI::AI_happyGarrisonMove()
 			iChange -= iGroupUnits; // without this group
 		}
 		int iGrowTurns = pLoopCity->foodDifference() > 0 ? pLoopCity->getFoodTurnsLeft() : MAX_INT;
-		aCities.push_back(std::make_pair(std::make_pair(pLoopCity->getHappinessSurplusWithMilitaryUnits(iChange), iGrowTurns),
+		aCities.push_back(std::make_pair(std::make_pair(pLoopCity->getHappinessSurplusWithMilitaryUnits(iChange, iHappyPerUnit), iGrowTurns),
 			std::make_pair(stepDistance(getX_INLINE(), getY_INLINE(), pLoopCity->getX_INLINE(), pLoopCity->getY_INLINE()), pLoopCity->getID())));
 	}
 	std::sort(aCities.begin(), aCities.end());

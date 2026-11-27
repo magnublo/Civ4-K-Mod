@@ -4667,11 +4667,11 @@ int CvCity::happyLevel() const
 }
 
 // happiness garrison (written by Claude): happy minus unhappy citizens if iChange more (or, negative, fewer) units with
-// military happiness were in the city, without changing anything: each adds getHappyPerMilitaryUnit, and the anger of a
-// city with no military unit (NO_MILITARY_PERCENT_ANGER) comes or goes. For CvUnitAI::AI_happyGarrisonMove.
-int CvCity::getHappinessSurplusWithMilitaryUnits(int iChange) const
+// military happiness were in the city and each such unit made it iHappyPerUnit happier, without changing anything. The
+// anger of a city with no military unit (NO_MILITARY_PERCENT_ANGER) comes or goes as well. For
+// CvUnitAI::AI_happyGarrisonMove.
+int CvCity::getHappinessSurplusWithMilitaryUnits(int iChange, int iHappyPerUnit) const
 {
-	int iHappyPerUnit = GET_PLAYER(getOwnerINLINE()).getHappyPerMilitaryUnit();
 	int iNewUnits = std::max(0, getMilitaryHappinessUnits() + iChange);
 	int iOldMilitary = getMilitaryHappiness();
 	int iNewMilitary = iNewUnits * iHappyPerUnit;

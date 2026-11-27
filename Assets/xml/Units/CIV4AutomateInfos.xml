@@ -117,8 +117,8 @@
 			<bVisible>1</bVisible>
 			<Button>Art/Interface/Buttons/Actions/AutoPreChop.dds</Button>
 		</AutomateInfo>
-		<!-- K-Mod-Magnus (written by Claude): a military unit garrisons the city that most needs its happiness, while military
-			 units make cities happier (Hereditary Rule) (CvUnitAI::AI_happyGarrisonMove) -->
+		<!-- K-Mod-Magnus (written by Claude): a military unit garrisons the city that most needs its happiness, counted as
+			 under Hereditary Rule whatever the civics (CvUnitAI::AI_happyGarrisonMove) -->
 		<AutomateInfo>
 			<Description>TXT_KEY_ACTION_AUTOMATE_HAPPY_GARRISON</Description>
 			<Help>TXT_KEY_ACTION_AUTOMATE_HAPPY_GARRISON_HELP</Help>
