@@ -45,9 +45,10 @@ v. 0.68 K-Mod-Magnus (2026, written with Claude for the K-Mod-Magnus mod; the pl
   per 20 land plots and a Very rugged one a lake per 7.
 - New option Rivers: More, Many or Very many rivers start before the game's own, nearer to the coast and to other
   rivers than the game allows, while a landmass has fewer than a river edge per 6, 4 or 1 of its land plots.
-- New option Friendly neighbors: the rival civs start the nearer to you the better their first impression of you
-  ("A first impression is a lasting one"), those on your landmass before those overseas, then by distance. The
-  starts stay where they are; only who starts on which one changes.
+- New option Neighbors: with Most friendly the rival civs with the best first impression of you ("A first impression
+  is a lasting one") start nearest you, with Most peaceful those least likely to start a war; civs on your landmass
+  come before those overseas, then distance decides. The starts stay where they are; only who starts on which one
+  changes.
 - Fixed: a crash in continent growth (part bookkeeping), peaks filling one-plot lakes, and plots near the map's
   x seam and edges in two helpers.
 
@@ -174,7 +175,7 @@ selection_titles = [
 					["Relative continent size:","continent_size",True],
 					["Rival civs on your continent:","home_rivals",True], #K-Mod-Magnus (a range is one of its numbers, at random)
 					["Your start latitude:","start_latitude",False], #K-Mod-Magnus: startAtLatitude
-					["Friendly neighbors:","friendly_neighbors",False], #K-Mod-Magnus: seatFriendlyNeighbors
+					["Neighbors:","neighbors",False], #K-Mod-Magnus: seatNeighbors
 					["Percentage of ocean:","ocean",True],
 					["Land near pole ice:","land_near_ice",True],
 					["Lonely islands:","lonely_islands",True],
@@ -207,7 +208,7 @@ selection_defaults = [
 					1, #Relative continent size
 					0, #Rival civs on your continent
 					0, #Your start latitude (K-Mod-Magnus: Any)
-					0, #Friendly neighbors (K-Mod-Magnus: No)
+					2, #Neighbors (K-Mod-Magnus: Random)
 					8, #Percentage of ocean
 					0, #Land near pole ice
 					4, #Lonely islands
@@ -413,9 +414,10 @@ selection_names_and_values = [
 					["80",80,False],
 					["85",85,False],
 					],
-					[ #Friendly neighbors: (K-Mod-Magnus)
-					["No (default)",False,False],
-					["Yes (by first impression)",True,False],
+					[ #Neighbors: (K-Mod-Magnus) which rivals start nearest you; None leaves the game's order
+					["Most friendly","friendly",False],
+					["Most peaceful","peaceful",False],
+					["Random (default)",None,False],
 					],
 					[ #Percentage of ocean:
 					["Random (include all)","random",False],
@@ -5404,10 +5406,28 @@ def firstImpression(playerID, humanID):
 	handicap = cgc.getHandicapInfo(cgc.getPlayer(humanID).getHandicapType())
 	return personality.getBaseAttitude() + handicap.getAttitudeChange()
 
-def seatFriendlyNeighbors():
-	"""K-Mod-Magnus, "Friendly neighbors": the rival AI civs swap starts so that the better a civ's first impression of
-	the first human player, the nearer to that player it starts. Starts on the human's landmass are nearer than any
-	other, then plot distance decides; civs with the same first impression keep their order."""
+def warChance(playerID):
+	"""K-Mod-Magnus: the chance in a turn that AI player playerID starts planning a war against a civ it is Cautious
+	toward, by its personality and the rolls of CvTeamAI::AI_doWar: total, limited and dogpile war in turn, each
+	needing the no-war roll to pass (10 and 20 points harder for limited and dogpile wars)."""
+	cgc = CyGlobalContext()
+	leader = cgc.getLeaderHeadInfo(cgc.getPlayer(playerID).getPersonalityType())
+	noWar = leader.getNoWarAttitudeProb(AttitudeTypes.ATTITUDE_CAUTIOUS)
+	chance = 0.0
+	missed = 1.0 # the chance that the rolls before missed
+	for rand, harder in ((leader.getMaxWarRand(), 0), (leader.getLimitedWarRand(), 10), (leader.getDogpileWarRand(), 20)):
+		hit = 1.0 / max(1, rand)
+		passes = 1.0
+		if noWar > 0:
+			passes = max(0, 100 - harder - noWar) / 100.0
+		chance += missed * hit * passes
+		missed *= 1.0 - hit
+	return chance
+
+def seatNeighbors(order):
+	"""K-Mod-Magnus, "Neighbors": the rival AI civs swap starts so that the friendliest (order "friendly", by first
+	impression) or the most peaceful ("peaceful", by warChance) start nearest the first human player. Starts on the
+	human's landmass are nearer than any other, then plot distance decides; civs with equal values keep their order."""
 	cgc = CyGlobalContext()
 	human = -1
 	for p in range(cgc.getMAX_CIV_PLAYERS()):
@@ -5430,18 +5450,25 @@ def seatFriendlyNeighbors():
 		near.append((plot.getArea() != home.getArea(), plotDistance(home.getX(), home.getY(), plot.getX(), plot.getY()), p))
 	near.sort()
 	plots = []
-	ranked = [] # (minus the first impression, rank of the civ's start, player)
+	ranked = [] # (value, the lowest nearest; rank of the civ's start; player)
 	for i in range(len(near)):
 		p = near[i][2]
 		plots.append(cgc.getPlayer(p).getStartingPlot())
-		ranked.append((-firstImpression(p, human), i, p))
+		if order == "friendly":
+			ranked.append((-firstImpression(p, human), i, p))
+		else:
+			ranked.append((warChance(p), i, p))
 	ranked.sort()
-	seats = [] # (player, first impression, on another landmass, distance), nearest first
+	seats = [] # (player, first impression or wars planned per 100000 turns, on another landmass, distance), nearest first
 	for i in range(len(ranked)):
-		p = ranked[i][2]
+		value, rank, p = ranked[i]
 		cgc.getPlayer(p).setStartingPlot(plots[i], False)
-		seats.append((p, -ranked[i][0], int(near[i][0]), near[i][1]))
-	print "Planet Generator: friendly neighbors of player %d (player, first impression, overseas, distance): %s" % (human, seats)
+		if order == "friendly":
+			value = -value
+		else:
+			value = int(round(100000 * value))
+		seats.append((p, value, int(near[i][0]), near[i][1]))
+	print "Planet Generator: %s neighbors of player %d (player, value, overseas, distance): %s" % (order, human, seats)
 
 def findStartingPlot(argsList):
 	"Can override to return	the	plot index at which	the	given player should	start"
@@ -5457,7 +5484,7 @@ def findStartingPlot(argsList):
 def normalizeStartingPlotLocations():
 	"Can override to change	how	starting plots are distributed.	(note, this	function is	called after all starting locs are distributed...)"
 	print "-------- Normalize starting plot locations ----------"
-	friendly = getSelValue("friendly_neighbors") # K-Mod-Magnus
+	neighbors = getSelValue("neighbors") # K-Mod-Magnus
 	if startAreaPlan:
 		pass # K-Mod-Magnus: the start continents were planned; swapping starts (team games) would undo that
 	elif startLatitude() >= 0:
@@ -5468,13 +5495,13 @@ def normalizeStartingPlotLocations():
 			if cgc.getPlayer(p).isAlive() and cgc.getPlayer(p).isHuman():
 				humans.append(p)
 		keepTeamsTogether(humans)
-	elif friendly:
+	elif neighbors:
 		keepTeamsTogether([]) # the game's own team swaps, here so that the seating comes after them
 	else:
 		CyPythonMgr().allowDefaultImpl()
 		return
-	if friendly:
-		seatFriendlyNeighbors()
+	if neighbors:
+		seatNeighbors(neighbors)
 
 def normalizeAddRiver():
 	"A normalize start function	(called	after starting plots are set) -	this call adds a river."
