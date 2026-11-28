@@ -49,6 +49,8 @@ v. 0.68 K-Mod-Magnus (2026, written with Claude for the K-Mod-Magnus mod; the pl
   is a lasting one") start nearest you, with Most peaceful those least likely to start a war; civs on your landmass
   come before those overseas, then distance decides. The starts stay where they are; only who starts on which one
   changes.
+- New option Gold at your start: a gold resource within the city radius of your start, on the plot that needs the
+  least change (gold wants hills, plains or desert, no forest or jungle) if there is none.
 - Each map keeps a record of how it was made (the script file's md5, every option's choice and what a random
   one came to, the land plan) in the script data of plot 0,0, so in saves; the mod's tools/map_settings.py prints it.
 - Fixed: a crash in continent growth (part bookkeeping), peaks filling one-plot lakes, and plots near the map's
@@ -182,6 +184,7 @@ selection_titles = [
 					["Rival civs on your continent:","home_rivals",True], #K-Mod-Magnus (a range is one of its numbers, at random)
 					["Your start latitude:","start_latitude",False], #K-Mod-Magnus: startAtLatitude
 					["Neighbors:","neighbors",False], #K-Mod-Magnus: seatNeighbors
+					["Gold at your start:","start_gold",False], #K-Mod-Magnus: placeStartGold
 					["Percentage of ocean:","ocean",True],
 					["Land near pole ice:","land_near_ice",True],
 					["Lonely islands:","lonely_islands",True],
@@ -215,6 +218,7 @@ selection_defaults = [
 					0, #Rival civs on your continent
 					0, #Your start latitude (K-Mod-Magnus: Any)
 					2, #Neighbors (K-Mod-Magnus: Random)
+					0, #Gold at your start (K-Mod-Magnus: No)
 					8, #Percentage of ocean
 					0, #Land near pole ice
 					4, #Lonely islands
@@ -424,6 +428,10 @@ selection_names_and_values = [
 					["Most friendly","friendly",False],
 					["Most peaceful","peaceful",False],
 					["Random (default)",None,False],
+					],
+					[ #Gold at your start: (K-Mod-Magnus)
+					["No (default)",False,False],
+					["Yes, in your capital's radius",True,False],
 					],
 					[ #Percentage of ocean:
 					["Random (include all)","random",False],
@@ -5783,9 +5791,61 @@ class BonusBuilder(FairBuilder):
 		#print "--- Grow OK: x=%d y=%d"%(x,y)
 		return True
 
+def placeStartGold():
+	"""K-Mod-Magnus, "Gold at your start": a gold resource in the city radius of every human player's start, unless one
+	is there already: on a plot that can take it, else on the plot that needs the fewest changes (to hills, to plains
+	unless desert, no feature). Never on the start itself, a peak, water, another resource or an improvement."""
+	cgc = CyGlobalContext()
+	gold = cgc.getInfoTypeForString("BONUS_GOLD")
+	plains = cgc.getInfoTypeForString("TERRAIN_PLAINS")
+	desert = cgc.getInfoTypeForString("TERRAIN_DESERT")
+	if gold < 0:
+		return
+	for p in range(cgc.getMAX_CIV_PLAYERS()):
+		player = cgc.getPlayer(p)
+		start = player.getStartingPlot()
+		if not player.isAlive() or not player.isHuman() or start.isNone():
+			continue
+		best = None
+		bestCost = 4
+		for dx in range(-2, 3):
+			for dy in range(-2, 3):
+				if (abs(dx) == 2 and abs(dy) == 2) or (dx == 0 and dy == 0):
+					continue
+				plot = plotXY(start.getX(), start.getY(), dx, dy)
+				if plot.isNone():
+					continue
+				if plot.getBonusType(-1) == gold:
+					best = None
+					bestCost = -1
+					break
+				if plot.isWater() or plot.isPeak() or plot.getBonusType(-1) != -1 or plot.getImprovementType() != -1:
+					continue
+				cost = 0
+				if not plot.canHaveBonus(gold, True):
+					cost = int(not plot.isHills()) + int(plot.getTerrainType() not in (plains, desert)) + int(plot.getFeatureType() != -1)
+				if cost < bestCost:
+					best = plot
+					bestCost = cost
+			if bestCost < 0:
+				break
+		if best is None:
+			continue
+		if not best.canHaveBonus(gold, True):
+			best.setFeatureType(FeatureTypes.NO_FEATURE, -1)
+			if best.getTerrainType() not in (plains, desert):
+				best.setTerrainType(plains, True, True)
+			if not best.isHills():
+				best.setPlotType(PlotTypes.PLOT_HILLS, True, True)
+		best.setBonusType(gold)
+		print "Planet Generator: gold for player %d at %d,%d (changes %d)" % (p, best.getX(), best.getY(), bestCost)
+
 def normalizeAddExtras():
 	"A normalize start function (called after starting plots are set) - this call adds extra features and bonuses."
 	print "-------- Normalize extras ----------"
+	if getSelValue("start_gold"): # K-Mod-Magnus
+		placeStartGold()
+	storeSettings() # K-Mod-Magnus: again, with the option read here
 	collectGarbage()
 
 	global bonusGeneration
