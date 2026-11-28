@@ -6371,10 +6371,14 @@ void CvUnitAI::AI_workerSeaMove()
 	{
 		return;
 	}
-	
+
 	if (isHuman())
 	{
 		FAssert(isAutomated());
+		if (AI_waitForBorderBonus()) // automated work boats
+		{
+			return;
+		}
 		if (plot()->getBonusType() != NO_BONUS)
 		{
 			if ((plot()->getOwnerINLINE() == getOwnerINLINE()) || (!plot()->isOwned()))
@@ -20567,6 +20571,67 @@ bool CvUnitAI::AI_improveBonus() // K-Mod. (all that junk wasn't being used anyw
 		}
 	}
 
+	return false;
+}
+
+// automated work boats (written by Claude): a human's automated work boat with no resource to improve goes to the sea
+// resource that its owner's borders take in first (CvPlayer::getTurnsToBorders), the nearest of those due in the same
+// turn, and waits there to improve it. A resource another boat is bound for is left to that boat.
+bool CvUnitAI::AI_waitForBorderBonus()
+{
+	const CvPlayerAI& kOwner = GET_PLAYER(getOwnerINLINE());
+	std::vector<std::pair<int, int> > candidates; // (turns to borders * 1000 + steps from here, plot index)
+
+	for (int iI = 0; iI < GC.getMapINLINE().numPlotsINLINE(); iI++)
+	{
+		CvPlot* pLoopPlot = GC.getMapINLINE().plotByIndexINLINE(iI);
+		if (!pLoopPlot->isWater() || pLoopPlot->isOwned() || pLoopPlot->getImprovementType() != NO_IMPROVEMENT ||
+			!pLoopPlot->isRevealed(getTeam(), false) || !AI_plotValid(pLoopPlot))
+		{
+			continue;
+		}
+		BonusTypes eBonus = pLoopPlot->getNonObsoleteBonusType(getTeam());
+		if (eBonus == NO_BONUS)
+			continue;
+
+		// a build of this boat for the resource, once the plot is the owner's
+		bool bCanImprove = false;
+		for (int iJ = 0; iJ < GC.getNumBuildInfos() && !bCanImprove; iJ++)
+		{
+			BuildTypes eBuild = (BuildTypes)iJ;
+			ImprovementTypes eImprovement = (ImprovementTypes)GC.getBuildInfo(eBuild).getImprovement();
+			bCanImprove = m_pUnitInfo->getBuilds(eBuild) && eImprovement != NO_IMPROVEMENT &&
+				GC.getImprovementInfo(eImprovement).isImprovementBonusTrade(eBonus) &&
+				GET_TEAM(getTeam()).isHasTech((TechTypes)GC.getBuildInfo(eBuild).getTechPrereq()) &&
+				pLoopPlot->canBuild(eBuild, getOwnerINLINE(), true);
+		}
+		if (!bCanImprove)
+			continue;
+
+		int iTurns = kOwner.getTurnsToBorders(pLoopPlot);
+		if (iTurns == MAX_INT)
+			continue;
+		int iSteps = stepDistance(getX_INLINE(), getY_INLINE(), pLoopPlot->getX_INLINE(), pLoopPlot->getY_INLINE());
+		candidates.push_back(std::make_pair(std::min(iTurns, 1000000) * 1000 + std::min(iSteps, 999), iI));
+	}
+
+	std::sort(candidates.begin(), candidates.end());
+	for (size_t i = 0; i < candidates.size(); i++)
+	{
+		CvPlot* pPlot = GC.getMapINLINE().plotByIndexINLINE(candidates[i].second);
+		if (kOwner.AI_plotTargetMissionAIs(pPlot, MISSIONAI_BUILD, getGroup()) > 0)
+			continue;
+		if (atPlot(pPlot))
+		{
+			getGroup()->pushMission(MISSION_SKIP, -1, -1, 0, false, false, MISSIONAI_BUILD, pPlot);
+			return true;
+		}
+		if (generatePath(pPlot, 0, true))
+		{
+			getGroup()->pushMission(MISSION_MOVE_TO, pPlot->getX_INLINE(), pPlot->getY_INLINE(), 0, false, false, MISSIONAI_BUILD, pPlot);
+			return true;
+		}
+	}
 	return false;
 }
 

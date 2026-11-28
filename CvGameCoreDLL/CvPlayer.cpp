@@ -4376,6 +4376,28 @@ bool CvPlayer::isAutomatedReplace(const CvPlot* pPlot) const
 		!(GC.getImprovementInfo(eImprovement).isImprovementBonusTrade(eBonus) || doesImprovementConnectBonus(eImprovement, eBonus));
 }
 
+// automated work boats (written by Claude): the turns until one of the player's cities reaches the culture level that
+// puts pPlot in its culture range, at the city's culture rate now; MAX_INT if none will. A city counts only if its
+// culture reaches the plot (CvCity::doPlotCultureTimes100 leaves out plots far from the city's landmass).
+int CvPlayer::getTurnsToBorders(const CvPlot* pPlot) const
+{
+	int iBestTurns = MAX_INT;
+	int iLoop;
+	for (CvCity* pLoopCity = firstCity(&iLoop); pLoopCity != NULL; pLoopCity = nextCity(&iLoop))
+	{
+		int iDistance = pLoopCity->cultureDistance(dxWrap(pPlot->getX_INLINE() - pLoopCity->getX_INLINE()),
+			dyWrap(pPlot->getY_INLINE() - pLoopCity->getY_INLINE()));
+		if (iDistance <= pLoopCity->getCultureLevel() || iDistance >= GC.getNumCultureLevelInfos())
+			continue;
+		int iRateTimes100 = pLoopCity->getCommerceRateTimes100(COMMERCE_CULTURE);
+		if (iRateTimes100 <= 0 || !pPlot->isPotentialCityWorkForArea(pLoopCity->area()))
+			continue;
+		int iNeededTimes100 = 100 * GC.getGameINLINE().getCultureThreshold((CultureLevelTypes)iDistance) - pLoopCity->getCultureTimes100(getID());
+		iBestTurns = std::min(iBestTurns, std::max(1, (iNeededTimes100 + iRateTimes100 - 1) / iRateTimes100));
+	}
+	return iBestTurns;
+}
+
 int CvPlayer::getAutomatedWorkers(ImprovementTypes eImprovement) const
 {
 	if (eImprovement < 0 || eImprovement >= (int)m_aiAutomatedWorkers.size())

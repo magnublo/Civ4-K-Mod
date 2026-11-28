@@ -194,6 +194,7 @@ public:
 	bool isAutomatedNeverBuild(ImprovementTypes eImprovement, const CvPlot* pPlot) const;
 	bool isAutomatedNeverBuild(BuildTypes eBuild, const CvPlot* pPlot) const;
 	bool isAutomatedReplace(const CvPlot* pPlot) const;
+	int getTurnsToBorders(const CvPlot* pPlot) const; // automated work boats
 	int getAutomatedWorkers(ImprovementTypes eImprovement) const;																	// Exposed to Python
 	void setAutomatedWorkers(int iFirstImprovement, int iNeverBuildMask, int iReplaceMask);											// Exposed to Python
 	// automated airlifts (written by Claude): the player's two airlift options on the Options screen, AIRLIFT_USE_* bits
