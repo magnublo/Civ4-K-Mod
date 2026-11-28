@@ -53,6 +53,8 @@ v. 0.68 K-Mod-Magnus (2026, written with Claude for the K-Mod-Magnus mod; the pl
   least change (gold wants hills, plains or desert, no forest or jungle) if there is none.
 - Each map keeps a record of how it was made (the script file's md5, every option's choice and what a random
   one came to, the land plan) in the script data of plot 0,0, so in saves; the mod's tools/map_settings.py prints it.
+- The options are set in a window with tabs, which the one Planet Generator drop-down of Custom Game opens (and
+  picking the map); the choices are kept in the cfg file and the map is made from them, so not for multiplayer.
 - Fixed: a crash in continent growth (part bookkeeping), peaks filling one-plot lakes, and plots near the map's
   x seam and edges in two helpers.
 
@@ -237,6 +239,7 @@ selection_defaults = [
 					0, #Strategic multiplier
 					0, #Luxury multiplier
 					]
+builtinDefaults = list(selection_defaults) # K-Mod-Magnus: selection_defaults becomes the choices made (the settings window)
 # K-Mod-Magnus: the choices of the four resource multipliers, in percent
 multiplierChoices = [
 					["1.0 (default)",100,False],
@@ -627,7 +630,7 @@ def readSelValue(name):
 			break
 	if found:
 		#print "---------- chosen option:",optionIndex
-		index = int(cymap.getCustomMapOption(optionIndex))
+		index = selection_defaults[optionIndex] # K-Mod-Magnus: the settings window's choice
 		#print "---------- selected value index:",index
 		if index < len(selection_names_and_values[optionIndex]):
 			#print "---------- selected value name:",selection_names_and_values[optionIndex][index][0]
@@ -4781,7 +4784,7 @@ def settingsRecord():
 	for i in range(len(selection_titles)):
 		title = selection_titles[i][0]
 		name = selection_titles[i][1]
-		index = int(cymap.getCustomMapOption(i))
+		index = selection_defaults[i]
 		label = "choice %d" % index
 		if index < len(selection_names_and_values[i]):
 			label = selection_names_and_values[i][index][0]
@@ -6047,19 +6050,22 @@ def isSeaLevelMap():
 	"""Uses the Sea Level options"""
 	return 0
 
+# K-Mod-Magnus: Custom Game shows one drop-down, and picking the map or the other choice of it opens the settings window;
+# the map reads the choices made there (selection_defaults, kept in the cfg), so every player of a multiplayer game uses
+# his own.
+settingsButton = ["Planet Generator:", ["Change to open settings", "Change to open again"]]
+settingsButtonSeen = None # the drop-down's choice when the window last opened; None after the map was picked
+
 def getNumCustomMapOptions():
 	loadMapOptionDefaults()
-	return len(selection_names_and_values)
+	return 1
 
 def getCustomMapOptionName(argsList):
-	#print "getCustomMapOptionName",argsList
-	index = argsList[0]
-	return unicode(selection_titles[index][0])
+	openSettingsOnChange()
+	return unicode(settingsButton[0])
 
 def getNumCustomMapOptionValues(argsList):
-	#print "getNumCustomMapOptionValues",argsList
-	index = argsList[0]
-	return len(selection_names_and_values[index])
+	return len(settingsButton[1])
 
 def getClosestMapSizeName(width, height):
 	cgc = CyGlobalContext()
@@ -6071,19 +6077,120 @@ def getClosestMapSizeName(width, height):
 	return ""
 
 def getCustomMapOptionDescAt(argsList):
-	#print "getCustomMapOptionDescAt",argsList
-	iOption = argsList[0]
-	iSelection = argsList[1]
-	if selection_titles[iOption][1] == "map_size":
-		w, h = selection_names_and_values[iOption][iSelection][1]
-		translated_text = unicode(selection_names_and_values[iOption][iSelection][0] + getClosestMapSizeName(w, h))
-	else:
-		translated_text = unicode(selection_names_and_values[iOption][iSelection][0])
-	return translated_text
+	return unicode(settingsButton[1][argsList[1]])
 
 def getCustomMapOptionDefault(argsList):
-	index =	argsList[0]
-	return selection_defaults[index]
+	global settingsButtonSeen
+	settingsButtonSeen = None # the game asks when the map is picked
+	return 0
+
+def choiceLabel(iOption, iSelection):
+	"""K-Mod-Magnus: the text of a choice in the settings window"""
+	if selection_titles[iOption][1] == "map_size":
+		w, h = selection_names_and_values[iOption][iSelection][1]
+		return unicode(selection_names_and_values[iOption][iSelection][0] + getClosestMapSizeName(w, h))
+	return unicode(selection_names_and_values[iOption][iSelection][0])
+
+# K-Mod-Magnus: the tabs of the settings window and the options on each; an option missing here goes on a last tab
+settingsTabs = [
+	["Land", ["map_size", "continents", "continent_separation", "continent_distribution", "continent_shape", "continent_size", "ocean", "land_near_ice"]],
+	["Coast and islands", ["coastline", "lakes", "continent_scattering", "lonely_islands", "lonely_island_size", "min_island_size"]],
+	["Terrain and climate", ["peaks", "hills", "rivers", "variation", "humidity", "temperature", "flood_plains"]],
+	["Resources", ["bonus_generation", "every_resource", "seafood_multiplier", "land_food_multiplier", "strategic_multiplier", "luxury_multiplier"]],
+	["Starts", ["home_rivals", "start_latitude", "neighbors", "start_gold"]],
+	]
+SETTINGS_CALLBACKS = "CvOptionsScreenCallbackInterface" # the module the window's controls call, as the Options screen's do
+settingsWindow = None # the window's CyGTabCtrl while it is open
+
+def openSettingsOnChange():
+	"""K-Mod-Magnus: opens the settings window if the map was just picked in Custom Game or its drop-down changed"""
+	global settingsButtonSeen
+	if CyGame().isFinalInitialized() or not CyInterface().isInMainMenu():
+		return
+	choice = int(CyMap().getCustomMapOption(0))
+	if choice == settingsButtonSeen:
+		return
+	settingsButtonSeen = choice
+	showSettingsWindow()
+
+def settingsWindowTabs():
+	"""K-Mod-Magnus: settingsTabs as (title, option numbers), with a tab for the options it leaves out"""
+	tabs = []
+	placed = {}
+	for title, names in settingsTabs:
+		options = []
+		for name in names:
+			for i in range(len(selection_titles)):
+				if selection_titles[i][1] == name:
+					options.append(i)
+					placed[i] = True
+		tabs.append((title, options))
+	rest = [i for i in range(len(selection_titles)) if not placed.has_key(i)]
+	if rest:
+		tabs.append(("More", rest))
+	return tabs
+
+def showSettingsWindow():
+	"""K-Mod-Magnus: the settings window, a tab control like the Options screen's: a drop-down per option, Defaults and
+	Done buttons on every tab. Its controls call functions this script puts into SETTINGS_CALLBACKS."""
+	global settingsWindow
+	module = __import__(SETTINGS_CALLBACKS)
+	module.PlanetGeneratorChoice = settingsChoice
+	module.PlanetGeneratorDefaults = settingsDefaults
+	module.PlanetGeneratorDone = settingsDone
+	tab = CyGTabCtrl("Planet Generator settings", False, False)
+	settingsWindow = tab
+	tab.setModal(1)
+	tab.setSize(800, 600)
+	tab.setControlsExpanding(False)
+	tabs = settingsWindowTabs()
+	for t in range(len(tabs)):
+		tab.attachTabItem("PlanetGeneratorForm%d" % t, unicode(tabs[t][0]))
+	for t in range(len(tabs)):
+		form = "PlanetGeneratorForm%d" % t
+		box = "PlanetGeneratorBox%d" % t
+		tab.attachVBox(form, box)
+		for i in tabs[t][1]:
+			row = "PlanetGeneratorRow%d" % i
+			tab.attachHBox(box, row)
+			tab.setLayoutFlag(row, "LAYOUT_SIZE_HEXPANDING")
+			tab.attachLabel(row, "PlanetGeneratorLabel%d" % i, unicode(selection_titles[i][0]))
+			tab.attachSpacer(row)
+			choices = tuple([choiceLabel(i, j) for j in range(len(selection_names_and_values[i]))])
+			widget = "PlanetGeneratorOption%d" % i
+			tab.attachDropDown(row, widget, widget, choices, SETTINGS_CALLBACKS, "PlanetGeneratorChoice", widget, selection_defaults[i])
+		tab.attachSpacer(box)
+		tab.attachHSeparator(box, "PlanetGeneratorSeparator%d" % t)
+		buttons = "PlanetGeneratorButtons%d" % t
+		tab.attachHBox(box, buttons)
+		tab.setLayoutFlag(buttons, "LAYOUT_HCENTER")
+		tab.attachButton(buttons, "PlanetGeneratorDefaults%d" % t, u"Defaults", SETTINGS_CALLBACKS, "PlanetGeneratorDefaults", "PlanetGeneratorDefaults%d" % t)
+		tab.attachButton(buttons, "PlanetGeneratorDone%d" % t, u"Done", SETTINGS_CALLBACKS, "PlanetGeneratorDone", "PlanetGeneratorDone%d" % t)
+
+def settingsChoice(argsList):
+	"""K-Mod-Magnus: a drop-down of the settings window changed: keep the choice"""
+	iValue, szName = argsList
+	selection_defaults[int(szName[len("PlanetGeneratorOption"):])] = int(iValue)
+	saveMapOptionDefaults()
+	return 1
+
+def settingsDefaults(argsList):
+	"""K-Mod-Magnus: the Defaults button: every option back to the script's default"""
+	for i in range(len(selection_defaults)):
+		selection_defaults[i] = builtinDefaults[i]
+		if settingsWindow is not None:
+			settingsWindow.setValue("PlanetGeneratorOption%d" % i, selection_defaults[i])
+	saveMapOptionDefaults()
+	return 1
+
+def settingsDone(argsList):
+	"""K-Mod-Magnus: the Done button closes the window"""
+	global settingsWindow
+	saveMapOptionDefaults()
+	if settingsWindow is not None:
+		settingsWindow.destroy()
+		settingsWindow = None
+	return 1
 
 def saveMapOptionDefaults():
 	cymap = CyMap()
@@ -6095,12 +6202,11 @@ def saveMapOptionDefaults():
 		for item in selection_titles:
 			smoption = item[1]
 			index += 1
-			selectionIndex = int(cymap.getCustomMapOption(index))
+			selectionIndex = selection_defaults[index] # K-Mod-Magnus: the settings window's choice
 			valueName = selection_names_and_values[index][selectionIndex][0]
 			smoptions.append((smoption,valueName))
 
 		#print "    try to store settings to",fileName
-		print smoptions
 		try:
 			pickle.dump(smoptions, settings)
 		except Exception, inst:
