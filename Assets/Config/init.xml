@@ -148,6 +148,7 @@
 	<load mod="Strategy Overlay"/>
 	<load mod="Realism Invictus Art"/>  <!-- K-Mod-Magnus -->
 	<load mod="Pre-chop Signs"/>  <!-- K-Mod-Magnus -->
+	<load mod="Game Number"/>  <!-- K-Mod-Magnus -->
 	<load mod="Automated Workers"/>  <!-- K-Mod-Magnus -->
 	<load mod="Automated Airlifts"/>  <!-- K-Mod-Magnus -->
 	<load mod="Civics Preview"/>  <!-- K-Mod-Magnus -->

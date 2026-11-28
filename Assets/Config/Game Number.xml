@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="ISO-8859-1" ?>
+<!--
+	Game number (K-Mod-Magnus, written by Claude)
+
+	When a single player game starts and the player's name ends in a Roman number, the player takes the number after
+	the highest one that the saved games with that name have. Python/Contrib/GameNumber.py.
+-->
+<mod id="GameNumber"
+	 module="GameNumber"
+	 name="Game number"
+	 author="K-Mod-Magnus"
+	 version="1.0"
+	 date="11/28/2026">
+
+	<event type="GameStart" function="onGameStart"/>
+</mod>

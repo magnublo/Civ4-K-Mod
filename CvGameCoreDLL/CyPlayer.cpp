@@ -9,6 +9,8 @@
 #include "CyArea.h"
 #include "CyPlot.h"
 #include "CvPlayerAI.h"
+#include "CvInitCore.h" // game number
+#include "CvDLLInterfaceIFaceBase.h" // game number
 //#include "CvEnums.h"
 #include "CvCity.h"
 #include "CvMap.h"
@@ -1697,6 +1699,16 @@ void CyPlayer::setOption(int /*PlayerOptionTypes*/ eIndex, bool bNewValue)
 int CyPlayer::getAutomatedWorkers(int /*ImprovementTypes*/ eImprovement)
 {
 	return m_pPlayer ? m_pPlayer->getAutomatedWorkers((ImprovementTypes)eImprovement) : -1;
+}
+
+// game number (written by Claude): the leader's name, which the game keeps in CvInitCore (Contrib/GameNumber.py)
+void CyPlayer::setName(std::wstring szNewValue)
+{
+	if (m_pPlayer)
+	{
+		GC.getInitCore().setLeaderName(m_pPlayer->getID(), CvWString(szNewValue));
+		gDLL->getInterfaceIFace()->setDirty(Score_DIRTY_BIT, true);
+	}
 }
 
 void CyPlayer::setAutomatedWorkers(int iFirstImprovement, int iNeverBuildMask, int iReplaceMask)
