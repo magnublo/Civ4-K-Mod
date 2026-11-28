@@ -18,6 +18,14 @@
 		<Spanish>For the workers you automate. The AI's workers and the orders you give a worker yourself are not affected.</Spanish>
 	</TEXT>
 	<TEXT>
+		<Tag>TXT_KEY_BUG_OPTLABEL_AUTOMATEDWORKERSRESOURCE</Tag>
+		<English>They always build and keep the improvement that a tile's resource needs (a farm on wheat), whatever you choose below.</English>
+		<French>They always build and keep the improvement that a tile's resource needs (a farm on wheat), whatever you choose below.</French>
+		<German>They always build and keep the improvement that a tile's resource needs (a farm on wheat), whatever you choose below.</German>
+		<Italian>They always build and keep the improvement that a tile's resource needs (a farm on wheat), whatever you choose below.</Italian>
+		<Spanish>They always build and keep the improvement that a tile's resource needs (a farm on wheat), whatever you choose below.</Spanish>
+	</TEXT>
+	<TEXT>
 		<Tag>TXT_KEY_BUG_OPTLABEL_AUTOMATEDWORKERSBUILD</Tag>
 		<English>They build:</English>
 		<French>They build:</French>
@@ -35,18 +43,18 @@
 	</TEXT>
 	<TEXT>
 		<Tag>TXT_KEY_AUTOMATED_WORKERS_BUILD_HOVER</Tag>
-		<English>Checked: your automated workers may build %s1_Improvement where it is the best improvement for the tile.[NEWLINE]Unchecked: they never build it, and choose the best of the others instead.</English>
-		<French>Checked: your automated workers may build %s1_Improvement where it is the best improvement for the tile.[NEWLINE]Unchecked: they never build it, and choose the best of the others instead.</French>
-		<German>Checked: your automated workers may build %s1_Improvement where it is the best improvement for the tile.[NEWLINE]Unchecked: they never build it, and choose the best of the others instead.</German>
-		<Italian>Checked: your automated workers may build %s1_Improvement where it is the best improvement for the tile.[NEWLINE]Unchecked: they never build it, and choose the best of the others instead.</Italian>
-		<Spanish>Checked: your automated workers may build %s1_Improvement where it is the best improvement for the tile.[NEWLINE]Unchecked: they never build it, and choose the best of the others instead.</Spanish>
+		<English>Checked: your automated workers may build %s1_Improvement where it is the best improvement for the tile.[NEWLINE]Unchecked: they never build it, and choose the best of the others instead, except where the tile's resource needs it.</English>
+		<French>Checked: your automated workers may build %s1_Improvement where it is the best improvement for the tile.[NEWLINE]Unchecked: they never build it, and choose the best of the others instead, except where the tile's resource needs it.</French>
+		<German>Checked: your automated workers may build %s1_Improvement where it is the best improvement for the tile.[NEWLINE]Unchecked: they never build it, and choose the best of the others instead, except where the tile's resource needs it.</German>
+		<Italian>Checked: your automated workers may build %s1_Improvement where it is the best improvement for the tile.[NEWLINE]Unchecked: they never build it, and choose the best of the others instead, except where the tile's resource needs it.</Italian>
+		<Spanish>Checked: your automated workers may build %s1_Improvement where it is the best improvement for the tile.[NEWLINE]Unchecked: they never build it, and choose the best of the others instead, except where the tile's resource needs it.</Spanish>
 	</TEXT>
 	<TEXT>
 		<Tag>TXT_KEY_AUTOMATED_WORKERS_REPLACE_HOVER</Tag>
-		<English>Checked: where your automated workers find %s1_Improvement, they replace it with the best other improvement for the tile, also with "Automated Workers Leave Old Improvements" on. They never build it either.[NEWLINE]Where it connects a resource of its tile, it stays.</English>
-		<French>Checked: where your automated workers find %s1_Improvement, they replace it with the best other improvement for the tile, also with "Automated Workers Leave Old Improvements" on. They never build it either.[NEWLINE]Where it connects a resource of its tile, it stays.</French>
-		<German>Checked: where your automated workers find %s1_Improvement, they replace it with the best other improvement for the tile, also with "Automated Workers Leave Old Improvements" on. They never build it either.[NEWLINE]Where it connects a resource of its tile, it stays.</German>
-		<Italian>Checked: where your automated workers find %s1_Improvement, they replace it with the best other improvement for the tile, also with "Automated Workers Leave Old Improvements" on. They never build it either.[NEWLINE]Where it connects a resource of its tile, it stays.</Italian>
-		<Spanish>Checked: where your automated workers find %s1_Improvement, they replace it with the best other improvement for the tile, also with "Automated Workers Leave Old Improvements" on. They never build it either.[NEWLINE]Where it connects a resource of its tile, it stays.</Spanish>
+		<English>Checked: where your automated workers find %s1_Improvement, they replace it with the best other improvement for the tile, also with "Automated Workers Leave Old Improvements" on. They never build it either.[NEWLINE]Where the tile's resource needs it, they still build it, and it stays where it connects a resource of its tile.</English>
+		<French>Checked: where your automated workers find %s1_Improvement, they replace it with the best other improvement for the tile, also with "Automated Workers Leave Old Improvements" on. They never build it either.[NEWLINE]Where the tile's resource needs it, they still build it, and it stays where it connects a resource of its tile.</French>
+		<German>Checked: where your automated workers find %s1_Improvement, they replace it with the best other improvement for the tile, also with "Automated Workers Leave Old Improvements" on. They never build it either.[NEWLINE]Where the tile's resource needs it, they still build it, and it stays where it connects a resource of its tile.</German>
+		<Italian>Checked: where your automated workers find %s1_Improvement, they replace it with the best other improvement for the tile, also with "Automated Workers Leave Old Improvements" on. They never build it either.[NEWLINE]Where the tile's resource needs it, they still build it, and it stays where it connects a resource of its tile.</Italian>
+		<Spanish>Checked: where your automated workers find %s1_Improvement, they replace it with the best other improvement for the tile, also with "Automated Workers Leave Old Improvements" on. They never build it either.[NEWLINE]Where the tile's resource needs it, they still build it, and it stays where it connects a resource of its tile.</Spanish>
 	</TEXT>
 </Civ4GameText>

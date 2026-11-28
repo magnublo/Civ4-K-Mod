@@ -970,7 +970,7 @@ bool CvUnitAI::AI_bestCityBuild(CvCity* pCity, CvPlot** ppBestPlot, BuildTypes* 
 						//if (eBuild != NO_BUILD)
 						if (eBuild != NO_BUILD && canBuild(pLoopPlot, eBuild) // K-Mod
 							// automated workers (written by Claude): the city's plan can be older than the owner's choices
-							&& !GET_PLAYER(getOwnerINLINE()).isAutomatedNeverBuild(eBuild))
+							&& !GET_PLAYER(getOwnerINLINE()).isAutomatedNeverBuild(eBuild, pLoopPlot))
 						{
 							if (0 == iPass)
 							{
@@ -19684,7 +19684,7 @@ bool CvUnitAI::AI_improveLocalPlot(int iRange, CvCity* pIgnoreCity)
 				continue;
 
 			// automated workers (written by Claude): the city's plan can be older than the owner's choices
-			if (GET_PLAYER(getOwnerINLINE()).isAutomatedNeverBuild(pCity->AI_getBestBuild(iIndex)))
+			if (GET_PLAYER(getOwnerINLINE()).isAutomatedNeverBuild(pCity->AI_getBestBuild(iIndex), pLoopPlot))
 				continue;
 
 			if (GET_PLAYER(getOwnerINLINE()).isOption(PLAYEROPTION_SAFE_AUTOMATION))
@@ -20054,7 +20054,7 @@ bool CvUnitAI::AI_irrigateTerritory()
 										{
 											if (GC.getImprovementInfo((ImprovementTypes)(GC.getBuildInfo(eBuild).getImprovement())).isCarriesIrrigation())
 											{
-												if (canBuild(pLoopPlot, eBuild) && !GET_PLAYER(getOwnerINLINE()).isAutomatedNeverBuild(eBuild)) // automated workers
+												if (canBuild(pLoopPlot, eBuild) && !GET_PLAYER(getOwnerINLINE()).isAutomatedNeverBuild(eBuild, pLoopPlot)) // automated workers
 												{
 													iValue = 10000;
 
@@ -20198,7 +20198,7 @@ bool CvUnitAI::AI_fortTerritory(bool bCanal, bool bAirbase)
 								{
 								    if (GC.getImprovementInfo((ImprovementTypes)(GC.getBuildInfo(eBuild).getImprovement())).getDefenseModifier() > 0)
 								    {
-                                        if (canBuild(pLoopPlot, eBuild) && !kOwner.isAutomatedNeverBuild(eBuild)) // automated workers
+                                        if (canBuild(pLoopPlot, eBuild) && !kOwner.isAutomatedNeverBuild(eBuild, pLoopPlot)) // automated workers
                                         {
                                             iValue = 10000;
 
@@ -20365,7 +20365,7 @@ bool CvUnitAI::AI_improveBonus() // K-Mod. (all that junk wasn't being used anyw
 							// Let "best build" handle improvement replacements near cities.
 							BuildTypes eBuild = pWorkingCity->AI_getBestBuild(plotCityXY(pWorkingCity, pLoopPlot));
 							if (eBuild != NO_BUILD && kOwner.doesImprovementConnectBonus((ImprovementTypes)GC.getBuildInfo(eBuild).getImprovement(), eNonObsoleteBonus) && canBuild(pLoopPlot, eBuild)
-								&& !kOwner.isAutomatedNeverBuild(eBuild)) // automated workers (a plan older than the owner's choices)
+								&& !kOwner.isAutomatedNeverBuild(eBuild, pLoopPlot)) // automated workers (a plan older than the owner's choices)
 							{
 								bDoImprove = true;
 								eBestTempBuild = eBuild;
@@ -20388,7 +20388,7 @@ bool CvUnitAI::AI_improveBonus() // K-Mod. (all that junk wasn't being used anyw
 									//if (GC.getImprovementInfo((ImprovementTypes) GC.getBuildInfo(eBuild).getImprovement()).isImprovementBonusTrade(eNonObsoleteBonus) || (!pLoopPlot->isCityRadius() && GC.getImprovementInfo((ImprovementTypes) GC.getBuildInfo(eBuild).getImprovement()).isActsAsCity()))
 									if (kOwner.doesImprovementConnectBonus((ImprovementTypes)GC.getBuildInfo(eBuild).getImprovement(), eNonObsoleteBonus)) // K-Mod
 									{
-										if (canBuild(pLoopPlot, eBuild) && !kOwner.isAutomatedNeverBuild(eBuild)) // automated workers
+										if (canBuild(pLoopPlot, eBuild) && !kOwner.isAutomatedNeverBuild(eBuild, pLoopPlot)) // automated workers
 										{
 											if ((pLoopPlot->getFeatureType() == NO_FEATURE) || !GC.getBuildInfo(eBuild).isFeatureRemove(pLoopPlot->getFeatureType()) || !kOwner.isOption(PLAYEROPTION_LEAVE_FORESTS))
 											{
@@ -20687,7 +20687,7 @@ BuildTypes CvUnitAI::AI_betterPlotBuild(CvPlot* pPlot, BuildTypes eBuild)
 		RouteTypes eRoute = (RouteTypes)kBuildInfo.getRoute();
 		if ((bBuildRoute && (eRoute != NO_ROUTE)) || (bClearFeature && kBuildInfo.isFeatureRemove(eFeature)))
 		{
-			if (canBuild(pPlot, eBuild) && !GET_PLAYER(getOwnerINLINE()).isAutomatedNeverBuild(eBuild)) // automated workers
+			if (canBuild(pPlot, eBuild) && !GET_PLAYER(getOwnerINLINE()).isAutomatedNeverBuild(eBuild, pPlot)) // automated workers
 			{
 				int iValue = 10000;
 				

@@ -10290,7 +10290,7 @@ void CvCityAI::AI_bestPlotBuild(CvPlot* pPlot, int* piBestValue, BuildTypes* peB
 	for (int iI = 0; iI < GC.getNumImprovementInfos(); iI++)
 	{
 		ImprovementTypes eImprovement = ((ImprovementTypes)iI);
-		if (kOwner.isAutomatedNeverBuild(eImprovement) && (eImprovement != pPlot->getImprovementType() || bReplace))
+		if (kOwner.isAutomatedNeverBuild(eImprovement, pPlot) && (eImprovement != pPlot->getImprovementType() || bReplace))
 			continue;
 		BuildTypes eBestTempBuild;
 		int iValue = AI_getImprovementValue(pPlot, eImprovement, iFoodPriority, iProductionPriority, iCommercePriority, iDesiredFoodChange, iClearFeatureValue, bEmphasizeIrrigation, &eBestTempBuild);

@@ -4338,27 +4338,33 @@ bool CvPlayer::doesImprovementConnectBonus(ImprovementTypes eImprovement, BonusT
 // in a network game has them; they are not saved, but sent again when a game starts or is loaded.
 // A city's plan for its plots leaves out the improvements its owner's workers never build (CvCityAI::AI_bestPlotBuild),
 // so the workers build the best of the others; the worker AI checks again before it starts a build (CvUnitAI).
+// The choices don't apply to the improvement that the plot's resource needs (a farm on wheat, a mine on uranium before
+// Fission): the workers build it there and don't replace it.
 // AI players are not affected, nor is AI autoplay (isHuman() is false then), nor are the orders the player gives a worker.
-bool CvPlayer::isAutomatedNeverBuild(ImprovementTypes eImprovement) const
+bool CvPlayer::isAutomatedNeverBuild(ImprovementTypes eImprovement, const CvPlot* pPlot) const
 {
-	return eImprovement != NO_IMPROVEMENT && isHuman() && getAutomatedWorkers(eImprovement) != AUTOMATED_WORKERS_BUILD;
+	if (eImprovement == NO_IMPROVEMENT || !isHuman() || getAutomatedWorkers(eImprovement) == AUTOMATED_WORKERS_BUILD)
+		return false;
+	BonusTypes eBonus = pPlot->getNonObsoleteBonusType(getTeam());
+	return eBonus == NO_BONUS || !GC.getImprovementInfo(eImprovement).isImprovementBonusTrade(eBonus);
 }
 
-bool CvPlayer::isAutomatedNeverBuild(BuildTypes eBuild) const
+bool CvPlayer::isAutomatedNeverBuild(BuildTypes eBuild, const CvPlot* pPlot) const
 {
-	return eBuild != NO_BUILD && isAutomatedNeverBuild((ImprovementTypes)GC.getBuildInfo(eBuild).getImprovement());
+	return eBuild != NO_BUILD && isAutomatedNeverBuild((ImprovementTypes)GC.getBuildInfo(eBuild).getImprovement(), pPlot);
 }
 
 // True if the player's automated workers are to replace the plot's improvement. The city plans the plot as if it had
 // no improvement (CvCityAI::AI_getImprovementValue), and "Automated Workers Leave Old Improvements" doesn't keep it.
-// Where it connects a resource of the plot, it stays (the user's choice).
+// It stays where the plot's resource needs it, and where it connects that resource (a fort).
 bool CvPlayer::isAutomatedReplace(const CvPlot* pPlot) const
 {
 	ImprovementTypes eImprovement = pPlot->getImprovementType();
 	if (eImprovement == NO_IMPROVEMENT || !isHuman() || getAutomatedWorkers(eImprovement) != AUTOMATED_WORKERS_REPLACE)
 		return false;
 	BonusTypes eBonus = pPlot->getNonObsoleteBonusType(getTeam());
-	return eBonus == NO_BONUS || !doesImprovementConnectBonus(eImprovement, eBonus);
+	return eBonus == NO_BONUS ||
+		!(GC.getImprovementInfo(eImprovement).isImprovementBonusTrade(eBonus) || doesImprovementConnectBonus(eImprovement, eBonus));
 }
 
 int CvPlayer::getAutomatedWorkers(ImprovementTypes eImprovement) const

@@ -541,7 +541,7 @@ bool CvSelectionGroup::autoMission() // K-Mod changed this from void to bool.
 		// automated workers (written by Claude): an automated worker drops a build that its owner's choices forbid
 		// (ordered before they were set, e.g. in an older save); CvGame::updateMoves then gives it a new job.
 		if (headMissionQueueNode() != NULL && headMissionQueueNode()->m_data.eMissionType == MISSION_BUILD && isAutomated() &&
-			GET_PLAYER(getOwnerINLINE()).isAutomatedNeverBuild((BuildTypes)headMissionQueueNode()->m_data.iData1))
+			GET_PLAYER(getOwnerINLINE()).isAutomatedNeverBuild((BuildTypes)headMissionQueueNode()->m_data.iData1, plot()))
 		{
 			clearMissionQueue();
 		}
