@@ -49,6 +49,8 @@ v. 0.68 K-Mod-Magnus (2026, written with Claude for the K-Mod-Magnus mod; the pl
   is a lasting one") start nearest you, with Most peaceful those least likely to start a war; civs on your landmass
   come before those overseas, then distance decides. The starts stay where they are; only who starts on which one
   changes.
+- Each map keeps a record of how it was made (the script file's md5, every option's choice and what a random
+  one came to, the land plan) in the script data of plot 0,0, so in saves; the mod's tools/map_settings.py prints it.
 - Fixed: a crash in continent growth (part bookkeeping), peaks filling one-plot lakes, and plots near the map's
   x seam and edges in two helpers.
 
@@ -155,6 +157,10 @@ import math
 import sys
 import gc
 import pickle
+import base64
+import md5
+import marshal
+import types
 
 VERSION = "0_60"
 
@@ -586,12 +592,20 @@ landPlan = None # the LandPlan of the last map, and what the options came to (fo
 debugChecks = False # set by tests outside the game: check the continents after every step
 landSettings = None
 continentAreaIDs = None # the game's areas of continent land, made at the first findStartingArea of a game
+settingsLog = {} # K-Mod-Magnus: option -> the value getSelValue last gave for this map
+scriptFileMD5 = None # K-Mod-Magnus: findScriptMD5's answer
 
 landTypes = [PlotTypes.PLOT_LAND,PlotTypes.PLOT_HILLS,PlotTypes.PLOT_PEAK]
 
 generationStarted = False
 
 def getSelValue(name):
+	"""Returns None if not found. K-Mod-Magnus: notes the value in settingsLog."""
+	value = readSelValue(name)
+	settingsLog[name] = value
+	return value
+
+def readSelValue(name):
 	"""Returns None if not found"""
 	cgc = CyGlobalContext()
 	cymap = CyMap()
@@ -3978,6 +3992,7 @@ def hillIntersect(world, x, y, ox, oy, separation):
 
 def beforeInit():
 	"Called before the map is initialized"
+	settingsLog.clear() # K-Mod-Magnus
 
 def beforeGeneration():
 	"Called before the map generation starts"
@@ -4701,6 +4716,81 @@ def canPlaceGoodyAt(argsList):
 
 def afterGeneration():
 	"Called	after the map generation is	finished"
+	storeSettings() # K-Mod-Magnus
+
+# K-Mod-Magnus: the start of plot 0,0's script data when it holds storeSettings' record
+SETTINGS_TAG = "PlanetGeneratorSettings:"
+
+def findScriptMD5():
+	"""K-Mod-Magnus: the md5 of this script's file, "unknown" if not found. The game loads map scripts under made-up
+	names, so this looks at every file of its name in the PublicMaps folders of the game and its mods (from the game's
+	folder, the current one) and takes the one whose functions compile to those running."""
+	filename = findScriptMD5.func_code.co_filename
+	running = {}
+	for value in globals().values():
+		if type(value) is types.FunctionType and value.func_code.co_filename == filename:
+			running[value.func_code.co_name] = marshal.dumps(value.func_code)
+	name = os.path.basename(__file__)
+	paths = [os.path.join("PublicMaps", name), os.path.join("..", "PublicMaps", name)]
+	if os.path.isdir("Mods"):
+		for mod in os.listdir("Mods"):
+			paths.append(os.path.join("Mods", mod, "PublicMaps", name))
+	for path in paths:
+		if not os.path.isfile(path):
+			continue
+		source = open(path, "rb").read()
+		try:
+			code = compile(source.replace("\r\n", "\n"), filename, "exec")
+		except SyntaxError:
+			continue
+		compiled = {}
+		for const in code.co_consts:
+			if type(const) is types.CodeType:
+				compiled[const.co_name] = marshal.dumps(const)
+		same = len(running) > 0
+		for function in running.keys():
+			if compiled.get(function) != running[function]:
+				same = False
+				break
+		if same:
+			return md5.new(source).hexdigest()
+	return "unknown"
+
+def scriptMD5():
+	"""K-Mod-Magnus: findScriptMD5, worked out once"""
+	global scriptFileMD5
+	if scriptFileMD5 is None:
+		scriptFileMD5 = findScriptMD5()
+	return scriptFileMD5
+
+def settingsRecord():
+	"""K-Mod-Magnus: how this map was made, as text: the script, the map size, every option's choice with the values it
+	gave (a random choice as it came out) and the land plan"""
+	cgc = CyGlobalContext()
+	cymap = CyMap()
+	lines = ["Planet Generator 0.68 K-Mod-Magnus, script md5 %s" % scriptMD5()]
+	lines.append("Map: %d x %d plots, %s" % (cymap.getGridWidth(), cymap.getGridHeight(), cgc.getWorldInfo(cymap.getWorldSize()).getType()))
+	for i in range(len(selection_titles)):
+		title = selection_titles[i][0]
+		name = selection_titles[i][1]
+		index = int(cymap.getCustomMapOption(i))
+		label = "choice %d" % index
+		if index < len(selection_names_and_values[i]):
+			label = selection_names_and_values[i][index][0]
+		if settingsLog.has_key(name):
+			label += " -> %r" % (settingsLog[name],)
+		lines.append("%s %s" % (title, label))
+	if landSettings:
+		keys = landSettings.keys()
+		keys.sort()
+		lines.append("Land plan: " + ", ".join(["%s %r" % (key, landSettings[key]) for key in keys]))
+	return "\n".join(lines)
+
+def storeSettings():
+	"""K-Mod-Magnus: settingsRecord into plot 0,0's script data, which saves keep, in URL-safe base64 without padding:
+	WorldBuilder saves cut script data at commas and equals signs. tools/map_settings.py reads it back."""
+	data = base64.urlsafe_b64encode(settingsRecord()).rstrip("=")
+	CyMap().plot(0, 0).setScriptData(SETTINGS_TAG + data)
 
 #------------------------------------------------------
 """STARTING	PLOT FUNCTIONS"""
@@ -5485,6 +5575,7 @@ def normalizeStartingPlotLocations():
 	"Can override to change	how	starting plots are distributed.	(note, this	function is	called after all starting locs are distributed...)"
 	print "-------- Normalize starting plot locations ----------"
 	neighbors = getSelValue("neighbors") # K-Mod-Magnus
+	storeSettings() # K-Mod-Magnus: again, with the options the start steps read
 	if startAreaPlan:
 		pass # K-Mod-Magnus: the start continents were planned; swapping starts (team games) would undo that
 	elif startLatitude() >= 0:

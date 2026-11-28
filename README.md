@@ -190,6 +190,12 @@ Pre-chop and pre-build texts: `Assets/xml/Text/CIV4GameText_PreChopPreBuild.xml`
 
 Your last choices are remembered as before (`planet_generator_0_60.cfg` in the Beyond the Sword folder); choices saved by the original script carry over.
 
+Each map also keeps a record of how it was made, so its saves show it later: the md5 of the script file that made it (which version), the map size, every option's choice and what a random choice came to (for example `Continents: FT Random (1 - 3 continents) -> 3`), and the land plan. `tools\map_settings.py` (needs [Python 3](https://www.python.org/downloads/)) prints it from a save or a WorldBuilder save:
+
+    py "...\Beyond the Sword\Mods\K-Mod-Magnus\tools\map_settings.py" "My game.CivBeyondSwordSave"
+
+The record is about 2 KB of script data on the map's corner plot (0,0), which nothing else in the mod uses. It doesn't hold the random seed (the game's Python can't read it), so the same choices give another map. Maps made before this have no record.
+
 ### Mod files and settings
 
 - `K-Mod-Magnus.ini` is the mod's settings file. It is K-Mod's `K-Mod.ini` with another name and description and `NoCustomAssets = 0` (K-Mod: 1), so files in `Documents\My Games\Beyond the Sword\CustomAssets` are loaded too; set it to 1 if old files there cause trouble. `K-Mod.ini` is still there but is only read by a folder named `K-Mod`.
@@ -202,6 +208,7 @@ Your last choices are remembered as before (`planet_generator_0_60.cfg` in the B
 - `.github/workflows/build-civ4-dll.yml`: the GitHub Actions build of the 48-civ DLL; `.github/scripts/check_civ_cap.py` checks the cap compiled into it; notes in `.github/workflows/README.md`.
 - `CvGameCoreDLL/SampleProfiler.h`, `.cpp`: a sampling profiler, compiled only with `make TARGET=Sample`.
 - `tools/save_mod_name.py`: shows or changes the mod folder a save asks for (see [Saves](#saves)).
+- `tools/map_settings.py`: prints how a Planet Generator map was made, from a save (see [Map script: Planet Generator](#map-script-planet-generator)).
 - `tools/ri_art/port_ri_art.py`: writes the Realism Invictus art and its XML into `Assets/` (see [Realism Invictus graphics](#realism-invictus-graphics)); `tools/ri_art/ported.md` is its table of what each unit and building gets.
 - `AdvCiv_Port_Candidates_Research.md`: notes on AdvCiv features that could be ported.
 
