@@ -4340,10 +4340,19 @@ bool CvPlayer::doesImprovementConnectBonus(ImprovementTypes eImprovement, BonusT
 // so the workers build the best of the others; the worker AI checks again before it starts a build (CvUnitAI).
 // The choices don't apply to the improvement that the plot's resource needs (a farm on wheat, a mine on uranium before
 // Fission): the workers build it there and don't replace it.
+// Forts (bActsAsCity) have no choice to build them. The workers never build one on a plot without an improvement, nor on
+// a plot one of the player's cities can work, where the plot's own improvement shows that another one fits.
 // AI players are not affected, nor is AI autoplay (isHuman() is false then), nor are the orders the player gives a worker.
 bool CvPlayer::isAutomatedNeverBuild(ImprovementTypes eImprovement, const CvPlot* pPlot) const
 {
-	if (eImprovement == NO_IMPROVEMENT || !isHuman() || getAutomatedWorkers(eImprovement) == AUTOMATED_WORKERS_BUILD)
+	if (eImprovement == NO_IMPROVEMENT || !isHuman())
+		return false;
+	if (GC.getImprovementInfo(eImprovement).isActsAsCity() && (pPlot->getImprovementType() == NO_IMPROVEMENT ||
+		pPlot->getImprovementType() == GC.getDefineINT("RUINS_IMPROVEMENT") || pPlot->getWorkingCity() != NULL))
+	{
+		return true;
+	}
+	if (getAutomatedWorkers(eImprovement) == AUTOMATED_WORKERS_BUILD)
 		return false;
 	BonusTypes eBonus = pPlot->getNonObsoleteBonusType(getTeam());
 	return eBonus == NO_BONUS || !GC.getImprovementInfo(eImprovement).isImprovementBonusTrade(eBonus);

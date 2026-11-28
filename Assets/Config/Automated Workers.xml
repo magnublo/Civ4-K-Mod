@@ -3,8 +3,9 @@
 	Automated workers (K-Mod-Magnus, written by Claude)
 
 	The "Workers" tab of the BUG options: which improvements your automated workers build, and which they replace where
-	they find them. Python/Contrib/AutomatedWorkers.py makes one option per improvement and sends the choices to the
-	DLL (CvPlayer::getAutomatedWorkers), which does the work.
+	they find them. Python/Contrib/AutomatedWorkers.py makes one option per improvement (none for improvements that fit
+	only on resources they connect, and none to build forts) and sends the choices to the DLL
+	(CvPlayer::getAutomatedWorkers), which does the work.
 -->
 <mod id="AutomatedWorkers"
 	 module="AutomatedWorkers"

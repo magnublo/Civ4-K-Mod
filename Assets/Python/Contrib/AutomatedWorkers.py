@@ -2,8 +2,9 @@
 ##
 ## The "Workers" tab of the BUG options (BUG/Tabs/BugWorkersOptionsTab.py): for each improvement, whether the player's
 ## automated workers build it, and whether they replace it where they find it. One option per improvement, made here
-## from the improvements in the XML (a new improvement gets its own), kept in "Automated Workers.ini" on this computer;
-## the defaults come from Config/Automated Workers.xml.
+## from the improvements in the XML (a new improvement gets its own), except those that fit only on resources they
+## connect, and no option to build forts. Kept in "Automated Workers.ini" on this computer; the defaults come from
+## Config/Automated Workers.xml.
 ##
 ## The DLL holds the choices per player (CvPlayer::getAutomatedWorkers) and does the work. They reach it as a
 ## ModNetMessage, so every computer of a network game applies them alike: at the start of each of the player's turns
@@ -44,11 +45,37 @@ def init(noBuild=(), replace=()):
 	buildable.sort(byName)
 	onMap.sort(byName)
 	for iImprovement in buildable:
-		bDefault = gc.getImprovementInfo(iImprovement).getType() not in noBuild
+		info = gc.getImprovementInfo(iImprovement)
+		# the DLL decides where the workers build forts (CvPlayer::isAutomatedNeverBuild)
+		if isResourceOnly(info) or info.isActsAsCity():
+			continue
+		bDefault = info.getType() not in noBuild
 		g_buildOptions.append((iImprovement, makeOption(mod, ini, "Build", iImprovement, bDefault)))
 	for iImprovement in onMap:
-		bDefault = gc.getImprovementInfo(iImprovement).getType() in replace
+		info = gc.getImprovementInfo(iImprovement)
+		if isResourceOnly(info):
+			continue
+		bDefault = info.getType() in replace
 		g_replaceOptions.append((iImprovement, makeOption(mod, ini, "Replace", iImprovement, bDefault)))
+
+def isResourceOnly(info):
+	"""True for an improvement that fits only on resources it connects (a camp, fishing boats). The DLL lets the
+	workers build and keep it there whatever the choices, so it gets no checkboxes."""
+	if info.isHillsMakesValid() or info.isFreshWaterMakesValid() or info.isRiverSideMakesValid():
+		return False
+	for iTerrain in range(gc.getNumTerrainInfos()):
+		if info.getTerrainMakesValid(iTerrain):
+			return False
+	for iFeature in range(gc.getNumFeatureInfos()):
+		if info.getFeatureMakesValid(iFeature):
+			return False
+	bOnResource = False
+	for iBonus in range(gc.getNumBonusInfos()):
+		if info.isImprovementBonusMakesValid(iBonus):
+			if not info.isImprovementBonusTrade(iBonus):
+				return False
+			bOnResource = True
+	return bOnResource
 
 def makeOption(mod, ini, szSection, iImprovement, bDefault):
 	"""A checkbox option named after the improvement, stored under [szSection] by improvement type."""

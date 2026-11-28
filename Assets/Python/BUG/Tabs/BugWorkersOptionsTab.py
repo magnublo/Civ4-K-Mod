@@ -19,6 +19,7 @@ class BugWorkersOptionsTab(BugOptionsTab.BugOptionsTab):
 
 		self.addLabel(screen, column, "AutomatedWorkersNote", "For the workers you automate. The AI's workers and the orders you give a worker yourself are not affected.")
 		self.addLabel(screen, column, "AutomatedWorkersResource", "They always build and keep the improvement that a tile's resource needs (a farm on wheat), whatever you choose below.")
+		self.addLabel(screen, column, "AutomatedWorkersForts", "They never build forts on tiles without an improvement or on tiles your cities can work.")
 		screen.attachHSeparator(column, column + "Sep1")
 
 		left, right = self.addTwoColumnLayout(screen, column, "AutomatedWorkers", True)
