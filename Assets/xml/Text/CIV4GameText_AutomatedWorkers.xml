@@ -27,11 +27,11 @@
 	</TEXT>
 	<TEXT>
 		<Tag>TXT_KEY_BUG_OPTLABEL_AUTOMATEDWORKERSFORTS</Tag>
-		<English>They never build forts on tiles without an improvement or on tiles your cities can work.</English>
-		<French>They never build forts on tiles without an improvement or on tiles your cities can work.</French>
-		<German>They never build forts on tiles without an improvement or on tiles your cities can work.</German>
-		<Italian>They never build forts on tiles without an improvement or on tiles your cities can work.</Italian>
-		<Spanish>They never build forts on tiles without an improvement or on tiles your cities can work.</Spanish>
+		<English>They build forts on resources no city can work, and as their last job on empty tiles no city can work or where nothing else fits.</English>
+		<French>They build forts on resources no city can work, and as their last job on empty tiles no city can work or where nothing else fits.</French>
+		<German>They build forts on resources no city can work, and as their last job on empty tiles no city can work or where nothing else fits.</German>
+		<Italian>They build forts on resources no city can work, and as their last job on empty tiles no city can work or where nothing else fits.</Italian>
+		<Spanish>They build forts on resources no city can work, and as their last job on empty tiles no city can work or where nothing else fits.</Spanish>
 	</TEXT>
 	<TEXT>
 		<Tag>TXT_KEY_BUG_OPTLABEL_AUTOMATEDWORKERSBUILD</Tag>

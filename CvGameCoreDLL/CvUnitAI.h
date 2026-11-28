@@ -114,6 +114,7 @@ protected:
 	void AI_cityAutomated();
 	void AI_prechopMove(); // pre-chop automation
 	bool AI_prechopForest(); // pre-chop automation
+	bool AI_fortLastResort(); // forts
 	void AI_happyGarrisonMove(); // happiness garrison
 	bool AI_happyGarrisonGoTo(CvPlot* pCityPlot, bool bAirlift, int& iAirliftTurn, CvCity*& pAirliftFrom); // happiness garrison
 	bool AI_isAutomatedAirliftUse() const; // automated airlifts

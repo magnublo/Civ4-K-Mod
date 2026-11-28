@@ -191,8 +191,9 @@ public:
 	int countPotentialForeignTradeCitiesConnected() const; */ // K-Mod: These functions were used exclusively for AI.  I've moved them to CvPlayerAI.
 	bool doesImprovementConnectBonus(ImprovementTypes eImprovement, BonusTypes eBonus) const; // K-Mod
 	// automated workers (written by Claude): the player's choices in the "Workers" tab of the BUG options
-	bool isAutomatedNeverBuild(ImprovementTypes eImprovement, const CvPlot* pPlot) const;
-	bool isAutomatedNeverBuild(BuildTypes eBuild, const CvPlot* pPlot) const;
+	bool isAutomatedNeverBuild(ImprovementTypes eImprovement, const CvPlot* pPlot, bool bLastResort = false) const;
+	bool isAutomatedNeverBuild(BuildTypes eBuild, const CvPlot* pPlot, bool bLastResort = false) const;
+	bool isAutomatedFortSite(const CvPlot* pPlot, bool bLastResort) const; // forts
 	bool isAutomatedReplace(const CvPlot* pPlot) const;
 	int getTurnsToBorders(const CvPlot* pPlot) const; // automated work boats
 	int getAutomatedWorkers(ImprovementTypes eImprovement) const;																	// Exposed to Python

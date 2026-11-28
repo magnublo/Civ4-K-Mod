@@ -2016,6 +2016,12 @@ void CvUnitAI::AI_workerMove()
 		return;
 	}
 
+	// forts (written by Claude): the last job of all
+	if (isHuman() && getGroup()->getAutomateType() == AUTOMATE_BUILD && AI_fortLastResort())
+	{
+		return;
+	}
+
 	if (AI_retreatToCity(false, true))
 	{
 		return;
@@ -10181,6 +10187,66 @@ bool CvUnitAI::AI_prechopForest()
 	return false;
 }
 
+
+// forts (written by Claude): a human's automated worker with nothing else to do builds a fort on a plot of its owner's
+// without an improvement that no city can work, or where no other improvement can be built
+// (CvPlayer::isAutomatedFortSite): of the nearest few it can reach, the one it reaches soonest; false when there is none.
+// A plot that another group of the owner is heading for, to build there, is left to that group.
+bool CvUnitAI::AI_fortLastResort()
+{
+	PROFILE_FUNC();
+
+	const CvPlayerAI& kOwner = GET_PLAYER(getOwnerINLINE());
+	std::vector<std::pair<int, std::pair<int, BuildTypes> > > candidates; // (step distance, (plot index, fort build))
+	for (int iI = 0; iI < GC.getMapINLINE().numPlotsINLINE(); iI++)
+	{
+		CvPlot* pLoopPlot = GC.getMapINLINE().plotByIndexINLINE(iI);
+		if (pLoopPlot->getOwnerINLINE() != getOwnerINLINE() || pLoopPlot->area() != area())
+			continue;
+		BuildTypes eFort = NO_BUILD;
+		for (int iJ = 0; iJ < GC.getNumBuildInfos() && eFort == NO_BUILD; iJ++)
+		{
+			ImprovementTypes eImprovement = (ImprovementTypes)GC.getBuildInfo((BuildTypes)iJ).getImprovement();
+			if (eImprovement != NO_IMPROVEMENT && GC.getImprovementInfo(eImprovement).isActsAsCity() && canBuild(pLoopPlot, (BuildTypes)iJ) &&
+				!kOwner.isAutomatedNeverBuild((BuildTypes)iJ, pLoopPlot, true))
+			{
+				eFort = (BuildTypes)iJ;
+			}
+		}
+		if (eFort == NO_BUILD || kOwner.AI_getAnyPlotDanger(pLoopPlot) || kOwner.AI_plotTargetMissionAIs(pLoopPlot, MISSIONAI_BUILD, getGroup()) > 0)
+			continue;
+		candidates.push_back(std::make_pair(stepDistance(getX_INLINE(), getY_INLINE(), pLoopPlot->getX_INLINE(), pLoopPlot->getY_INLINE()), std::make_pair(iI, eFort)));
+	}
+	std::sort(candidates.begin(), candidates.end());
+
+	CvPlot* pBestPlot = NULL;
+	BuildTypes eBestBuild = NO_BUILD;
+	int iBestTurns = MAX_INT;
+	int iReachable = 0;
+	for (size_t i = 0; i < candidates.size() && iReachable < 8; i++)
+	{
+		CvPlot* pLoopPlot = GC.getMapINLINE().plotByIndexINLINE(candidates[i].second.first);
+		int iPathTurns = 0;
+		if (!atPlot(pLoopPlot) && !generatePath(pLoopPlot, MOVE_NO_ENEMY_TERRITORY, true, &iPathTurns))
+			continue;
+		iReachable++;
+		if (iPathTurns < iBestTurns)
+		{
+			iBestTurns = iPathTurns;
+			pBestPlot = pLoopPlot;
+			eBestBuild = candidates[i].second.second;
+		}
+	}
+	if (pBestPlot == NULL)
+		return false;
+
+	if (!atPlot(pBestPlot))
+	{
+		getGroup()->pushMission(MISSION_MOVE_TO, pBestPlot->getX_INLINE(), pBestPlot->getY_INLINE(), MOVE_NO_ENEMY_TERRITORY, false, false, MISSIONAI_BUILD, pBestPlot);
+	}
+	getGroup()->pushMission(MISSION_BUILD, eBestBuild, -1, 0, true, false, MISSIONAI_BUILD, pBestPlot);
+	return true;
+}
 
 // happiness garrison (written by Claude): AUTOMATE_HAPPY_GARRISON, the "Auto-garrison for Happiness" action of units
 // that make a city happier under Hereditary Rule. The unit goes to the owner's city with the lowest happiness surplus
@@ -20378,6 +20444,22 @@ bool CvUnitAI::AI_improveBonus() // K-Mod. (all that junk wasn't being used anyw
 								bDoImprove = false;
 						}
 						// K-Mod end
+
+						// forts (written by Claude): a human's automated workers connect a resource that no city can work with a
+						// fort where they can build one (CvPlayer::isAutomatedFortSite)
+						if (bDoImprove && eBestTempBuild == NO_BUILD && isHuman() && pWorkingCity == NULL)
+						{
+							for (int iJ = 0; iJ < GC.getNumBuildInfos() && eBestTempBuild == NO_BUILD; iJ++)
+							{
+								ImprovementTypes eFort = (ImprovementTypes)GC.getBuildInfo((BuildTypes)iJ).getImprovement();
+								if (eFort != NO_IMPROVEMENT && GC.getImprovementInfo(eFort).isActsAsCity() &&
+									kOwner.doesImprovementConnectBonus(eFort, eNonObsoleteBonus) && canBuild(pLoopPlot, (BuildTypes)iJ) &&
+									!kOwner.isAutomatedNeverBuild((BuildTypes)iJ, pLoopPlot))
+								{
+									eBestTempBuild = (BuildTypes)iJ;
+								}
+							}
+						}
 
 						//if (bDoImprove)
 						if (bDoImprove && eBestTempBuild == NO_BUILD) // K-Mod

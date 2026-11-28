@@ -4340,27 +4340,48 @@ bool CvPlayer::doesImprovementConnectBonus(ImprovementTypes eImprovement, BonusT
 // so the workers build the best of the others; the worker AI checks again before it starts a build (CvUnitAI).
 // The choices don't apply to the improvement that the plot's resource needs (a farm on wheat, a mine on uranium before
 // Fission): the workers build it there and don't replace it.
-// Forts (bActsAsCity) have no choice to build them. The workers never build one on a plot without an improvement, nor on
-// a plot one of the player's cities can work, where the plot's own improvement shows that another one fits.
+// Forts (bActsAsCity) follow fixed rules instead (isAutomatedFortSite), except that "They replace: Fort" means never.
+// bLastResort: for a worker with nothing else to do (CvUnitAI::AI_fortLastResort).
 // AI players are not affected, nor is AI autoplay (isHuman() is false then), nor are the orders the player gives a worker.
-bool CvPlayer::isAutomatedNeverBuild(ImprovementTypes eImprovement, const CvPlot* pPlot) const
+bool CvPlayer::isAutomatedNeverBuild(ImprovementTypes eImprovement, const CvPlot* pPlot, bool bLastResort) const
 {
 	if (eImprovement == NO_IMPROVEMENT || !isHuman())
 		return false;
-	if (GC.getImprovementInfo(eImprovement).isActsAsCity() && (pPlot->getImprovementType() == NO_IMPROVEMENT ||
-		pPlot->getImprovementType() == GC.getDefineINT("RUINS_IMPROVEMENT") || pPlot->getWorkingCity() != NULL))
-	{
-		return true;
-	}
+	if (GC.getImprovementInfo(eImprovement).isActsAsCity())
+		return getAutomatedWorkers(eImprovement) == AUTOMATED_WORKERS_REPLACE || !isAutomatedFortSite(pPlot, bLastResort);
 	if (getAutomatedWorkers(eImprovement) == AUTOMATED_WORKERS_BUILD)
 		return false;
 	BonusTypes eBonus = pPlot->getNonObsoleteBonusType(getTeam());
 	return eBonus == NO_BONUS || !GC.getImprovementInfo(eImprovement).isImprovementBonusTrade(eBonus);
 }
 
-bool CvPlayer::isAutomatedNeverBuild(BuildTypes eBuild, const CvPlot* pPlot) const
+bool CvPlayer::isAutomatedNeverBuild(BuildTypes eBuild, const CvPlot* pPlot, bool bLastResort) const
 {
-	return eBuild != NO_BUILD && isAutomatedNeverBuild((ImprovementTypes)GC.getBuildInfo(eBuild).getImprovement(), pPlot);
+	return eBuild != NO_BUILD && isAutomatedNeverBuild((ImprovementTypes)GC.getBuildInfo(eBuild).getImprovement(), pPlot, bLastResort);
+}
+
+// forts (written by Claude): where the player's automated workers build forts (the user's rules). On a plot of the
+// player's with a resource that no city can work, as any other job (CvUnitAI::AI_improveBonus prefers the fort there).
+// As the last job of a worker with nothing else to do (bLastResort), also on a plot of the player's without an
+// improvement that no city can work, or where no other improvement can be built. Cities never plan forts.
+bool CvPlayer::isAutomatedFortSite(const CvPlot* pPlot, bool bLastResort) const
+{
+	if (pPlot->getOwnerINLINE() != getID() || pPlot->isCity() || pPlot->isWater())
+		return false;
+	bool bCityWorks = pPlot->getWorkingCity() != NULL;
+	if (!bCityWorks && pPlot->getNonObsoleteBonusType(getTeam()) != NO_BONUS)
+		return true;
+	if (!bLastResort || (pPlot->getImprovementType() != NO_IMPROVEMENT && pPlot->getImprovementType() != GC.getDefineINT("RUINS_IMPROVEMENT")))
+		return false;
+	if (!bCityWorks)
+		return true;
+	for (int iI = 0; iI < GC.getNumBuildInfos(); iI++)
+	{
+		ImprovementTypes eImprovement = (ImprovementTypes)GC.getBuildInfo((BuildTypes)iI).getImprovement();
+		if (eImprovement != NO_IMPROVEMENT && !GC.getImprovementInfo(eImprovement).isActsAsCity() && canBuild(pPlot, (BuildTypes)iI))
+			return false;
+	}
+	return true;
 }
 
 // True if the player's automated workers are to replace the plot's improvement. The city plans the plot as if it had
