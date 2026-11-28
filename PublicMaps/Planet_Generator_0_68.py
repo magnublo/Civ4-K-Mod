@@ -43,6 +43,8 @@ v. 0.68 K-Mod-Magnus (2026, written with Claude for the K-Mod-Magnus mod; the pl
   own. The coastline then also keeps water linked at the plots' sides, as the game joins water into lakes and seas;
   with As grown, water that touches only at a corner is two bodies to the game, so a Rugged coast leaves about a lake
   per 20 land plots and a Very rugged one a lake per 7.
+- New option Rivers: More, Many or Very many rivers start before the game's own, nearer to the coast and to other
+  rivers than the game allows, while a landmass has fewer than a river edge per 6, 4 or 1 of its land plots.
 - Fixed: a crash in continent growth (part bookkeeping), peaks filling one-plot lakes, and plots near the map's
   x seam and edges in two helpers.
 
@@ -164,6 +166,7 @@ selection_titles = [
 					["Continent shape:","continent_shape",True],
 					["Coastline:","coastline",False], #K-Mod-Magnus
 					["Lakes:","lakes",False], #K-Mod-Magnus: shapeLakes
+					["Rivers:","rivers",False], #K-Mod-Magnus: addMoreRivers
 					["Continent scattering:","continent_scattering",False], #do not use auto random generation from array
 					["Relative continent size:","continent_size",True],
 					["Rival civs on your continent:","home_rivals",True], #K-Mod-Magnus (a range is one of its numbers, at random)
@@ -195,6 +198,7 @@ selection_defaults = [
 					2, #Continent shape
 					0, #Coastline
 					0, #Lakes (K-Mod-Magnus: As grown)
+					0, #Rivers (K-Mod-Magnus: Normal)
 					2, #Continent scattering
 					1, #Relative continent size
 					0, #Rival civs on your continent
@@ -332,6 +336,12 @@ selection_names_and_values = [
 					["Few (1 per 500 land tiles)",500,False],
 					["Some (1 per 150 land tiles)",150,False],
 					["Many (1 per 50 land tiles)",50,False],
+					],
+					[ #Rivers: (K-Mod-Magnus)
+					["Normal (default)",0,False],
+					["More",1,False],
+					["Many",2,False],
+					["Very many",3,False],
 					],
 					[ #Continent scattering:
 					["Random (without archipelago)","random",False],
@@ -3961,9 +3971,12 @@ def beforeInit():
 def beforeGeneration():
 	"Called before the map generation starts"
 
-# default implementation
 def addRivers():
-	"Should add all desired rivers to the map."
+	"""Should add all desired rivers to the map. K-Mod-Magnus: the "Rivers" option adds more rivers first; the game's
+	own come after them."""
+	rivers = getSelValue("rivers")
+	if rivers is not None and rivers > 0:
+		addMoreRivers(rivers)
 	CyPythonMgr().allowDefaultImpl()
 
 # default implementation
@@ -3985,6 +3998,74 @@ def addLakes():
 	if lakes is not None and lakes >= 0:
 		return
 	CyPythonMgr().allowDefaultImpl()
+
+# K-Mod-Magnus, "Rivers" option, per level: how many plots around a new river's source must have no water and no
+# river, and the land plots per river edge of a landmass that stop more sources on it (the game's own rivers: 2 and
+# 4 with fresh water for a river, then 1 and 2 with a stop at 12)
+RIVER_LEVELS = [None, (1, 2, 6), (1, 1, 4), (0, 1, 1)]
+
+def addMoreRivers(level):
+	"""K-Mod-Magnus: rivers from more sources than the game allows, hills and peaks first, while their landmass has
+	fewer river edges than its share (RIVER_LEVELS)."""
+	waterRange, riverRange, plotsPerEdge = RIVER_LEVELS[level]
+	cymap = CyMap()
+	dice = CyGlobalContext().getGame().getMapRand()
+	generator = CyMapGenerator()
+	iW = cymap.getGridWidth()
+	iH = cymap.getGridHeight()
+	water = []
+	high = []
+	low = []
+	for i in range(iW * iH):
+		p = cymap.plotByIndex(i)
+		water.append(p.isWater())
+		if p.isWater():
+			continue
+		if p.isHills() or p.isPeak():
+			high.append(i)
+		else:
+			low.append(i)
+	def isWater(x, y):
+		return y < 0 or y >= iH or water[y * iW + x % iW]
+	def nearWater(x, y, r):
+		for yy in range(max(0, y - r), min(iH, y + r + 1)):
+			for xx in range(x - r, x + r + 1):
+				if water[yy * iW + xx % iW]:
+					return True
+		return False
+	def nearRiver(x, y, r):
+		for yy in range(max(0, y - r), min(iH, y + r + 1)):
+			for xx in range(x - r, x + r + 1):
+				if cymap.plot(xx % iW, yy).isRiver():
+					return True
+		return False
+	added = 0
+	for cands in [high, low]:
+		for i in range(len(cands) - 1, 0, -1):
+			j = dice.get(i + 1, "Python - Planet Generator: river source order")
+			cands[i], cands[j] = cands[j], cands[i]
+		for i in cands:
+			x = i % iW
+			y = i // iW
+			if nearWater(x, y, waterRange):
+				continue
+			area = cymap.getArea(cymap.plotByIndex(i).getArea())
+			if area.getNumRiverEdges() >= area.getNumTiles() // plotsPerEdge + 1 or nearRiver(x, y, riverRange):
+				continue
+			# a corner of the plot with land all around: the SE corner of the plot itself or of the one N, NW or W of it
+			corners = [(0, 0), (0, 1), (-1, 1), (-1, 0)]
+			for k in range(3, 0, -1):
+				j = dice.get(k + 1, "Python - Planet Generator: river corner")
+				corners[k], corners[j] = corners[j], corners[k]
+			for dx, dy in corners:
+				cx = x + dx
+				cy = y + dy
+				if not (isWater(cx, cy) or isWater(cx + 1, cy) or isWater(cx, cy - 1) or isWater(cx + 1, cy - 1)):
+					before = area.getNumRiverEdges()
+					generator.doRiver(cymap.plot(cx % iW, cy), CardinalDirectionTypes.NO_CARDINALDIRECTION)
+					added += area.getNumRiverEdges() - before
+					break
+	print "Planet Generator: %d more river edges" % added
 
 #Step 4: add features to your terrain
 #this is responsible for things like oasis, ice floes on the ocean, floodplains
