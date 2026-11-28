@@ -26,7 +26,7 @@ v. 0.68 K-Mod-Magnus (2026, written with Claude for the K-Mod-Magnus mod; the pl
   20, 25 or 30 islands, or 10% of the empty area.
 - Nobody starts on an island: civs start on the continents (the game's own choice could put one on a big island).
 - New option Coastline: Rugged, Very rugged or Maximum coast reshape the continents for more coast (fjords and
-  peninsulas, no new lakes), keeping each continent in one piece, its size and the separation.
+  peninsulas), keeping each continent in one piece, its size and the separation.
 - New option Minimum island size (replaces One tile islands allowed).
 - New option Rival civs on your continent: how many other civs start on your continent, an exact number or a random
   one from a range (1 - 2, 2 - 3, 4 - 5, 6 - 10, 11 - 15, 16 - 20).
@@ -37,6 +37,12 @@ v. 0.68 K-Mod-Magnus (2026, written with Claude for the K-Mod-Magnus mod; the pl
   random picks allow, with as few other resources around as possible, so they may sit next to other resources.
 - New option Your start latitude (0 to 85 degrees, north or south): you start at the best spot within 2.5 degrees
   of it, or as near as the land allows; the other civs then start around you as usual.
+- New option Lakes: None (continents whole inside), Few, Some or Many (a lake per 500, 150 or 50 land plots of the
+  continents). Any choice but As grown fills the inland seas and the lakes beyond that number (an island in them
+  joins the land around), makes new lakes of 1 to 4 plots where there are too few, and the game adds none of its
+  own. The coastline then also keeps water linked at the plots' sides, as the game joins water into lakes and seas;
+  with As grown, water that touches only at a corner is two bodies to the game, so a Rugged coast leaves about a lake
+  per 20 land plots and a Very rugged one a lake per 7.
 - Fixed: a crash in continent growth (part bookkeeping), peaks filling one-plot lakes, and plots near the map's
   x seam and edges in two helpers.
 
@@ -157,6 +163,7 @@ selection_titles = [
 					["Continent distribution:","continent_distribution",True],
 					["Continent shape:","continent_shape",True],
 					["Coastline:","coastline",False], #K-Mod-Magnus
+					["Lakes:","lakes",False], #K-Mod-Magnus: shapeLakes
 					["Continent scattering:","continent_scattering",False], #do not use auto random generation from array
 					["Relative continent size:","continent_size",True],
 					["Rival civs on your continent:","home_rivals",True], #K-Mod-Magnus (a range is one of its numbers, at random)
@@ -187,6 +194,7 @@ selection_defaults = [
 					0, #Continent distribution
 					2, #Continent shape
 					0, #Coastline
+					0, #Lakes (K-Mod-Magnus: As grown)
 					2, #Continent scattering
 					1, #Relative continent size
 					0, #Rival civs on your continent
@@ -317,6 +325,13 @@ selection_names_and_values = [
 					["Rugged (fjords, more coast)",1,True],
 					["Very rugged",2,True],
 					["Maximum coast",3,True],
+					],
+					[ #Lakes: (K-Mod-Magnus) land plots of the continents per lake; any other choice than the first fills the inland seas
+					["As grown (default)",-1,False],
+					["None, continents whole inside",0,False],
+					["Few (1 per 500 land tiles)",500,False],
+					["Some (1 per 150 land tiles)",150,False],
+					["Many (1 per 50 land tiles)",50,False],
 					],
 					[ #Continent scattering:
 					["Random (without archipelago)","random",False],
@@ -1657,6 +1672,36 @@ SIMPLE_RING = []
 for _mask in range(256):
 	SIMPLE_RING.append(_ringConnected(_mask))
 
+def _sidesLinked(mask):
+	"""True if the plots marked in mask (bit i = RING_DIRS[i] around a plot) at the plot's sides are connected to each
+	other without the plot in the middle, going from side to side only. The game joins water into one body that way
+	(land also at the corners), so water that touches only at a corner is two lakes or seas."""
+	sides = []
+	for i in [0, 2, 4, 6]:
+		if mask & (1 << i):
+			sides.append(i)
+	if len(sides) <= 1:
+		return True
+	seen = {sides[0]: True}
+	stack = [sides[0]]
+	while len(stack) > 0:
+		i = stack.pop()
+		for j in [(i + 1) % 8, (i + 7) % 8]:
+			if (mask & (1 << j)) and not seen.has_key(j):
+				seen[j] = True
+				stack.append(j)
+	for i in sides:
+		if not seen.has_key(i):
+			return False
+	return True
+
+# WATER_RING[mask]: turning a water plot whose water neighbours are mask into land leaves the game's water bodies whole
+WATER_RING = []
+for _mask in range(256):
+	WATER_RING.append(_sidesLinked(_mask))
+SIDES = [0, 2, 4, 6] # the RING_DIRS at a plot's sides
+LAKE_MAX_SIZE = 9 # LAKE_MAX_AREA_SIZE: bigger enclosed water is an inland sea
+
 class RandSet:
 	"Set of plot offsets with random picks in constant time."
 	def __init__(self):
@@ -1715,6 +1760,7 @@ class LandPlan:
 		self.nextIsland = 1000
 		self.nextGroup = 0
 		self.growCache = {} # landmass -> candidates from its last full scan (used up before scanning again)
+		self.waterSides = False # water is linked only at the plots' sides, as in the game ("Lakes" option)
 		nb8 = []
 		ring = []
 		for o in range(N):
@@ -2088,14 +2134,28 @@ class LandPlan:
 				if data[oo] == PlotTypes.PLOT_OCEAN and not sea[oo]:
 					sea[oo] = True
 					stack.append(oo)
-		nb8 = self.nb8
+		links = self.waterLinks()
 		while len(stack) > 0:
 			o = stack.pop()
-			for n in nb8[o]:
+			for n in links[o]:
 				if not sea[n] and data[n] == PlotTypes.PLOT_OCEAN:
 					sea[n] = True
 					stack.append(n)
 		return sea
+
+	def waterLinks(self):
+		"the plots each plot's water is linked to"
+		if not self.waterSides:
+			return self.nb8
+		if not hasattr(self, "nb4"):
+			self.nb4 = []
+			for r in self.ring:
+				n = []
+				for i in SIDES:
+					if r[i] >= 0:
+						n.append(r[i])
+				self.nb4.append(n)
+		return self.nb4
 
 	def keepsWaterLinked(self, o):
 		"Would the water around plot o stay connected if o became land (no new lake cut off)?"
@@ -2106,6 +2166,8 @@ class LandPlan:
 			if n >= 0 and data[n] == PlotTypes.PLOT_OCEAN:
 				mask |= bit
 			bit <<= 1
+		if self.waterSides:
+			return WATER_RING[mask]
 		return mask == 0 or SIMPLE_RING[mask]
 
 	def roughen(self, m, g, iterations, reach):
@@ -2116,7 +2178,7 @@ class LandPlan:
 		dice = self.dice
 		coast = self.massCoast[m]
 		ring = self.ring
-		nb8 = self.nb8
+		links = self.waterLinks()
 		sea = self.seaMap()
 		inland = None
 		offshore = None
@@ -2136,7 +2198,7 @@ class LandPlan:
 			for t in range(6):
 				o = coast.pick(dice)
 				nearSea = False
-				for n in nb8[o]:
+				for n in links[o]:
 					if sea[n]:
 						nearSea = True
 						break
@@ -2173,6 +2235,181 @@ class LandPlan:
 				sea[b] = False
 				gained += gain
 		return gained
+
+	def lakeBodies(self):
+		"the water the open sea doesn't reach, in bodies as the game makes them: a list of (plots, landmasses around)"
+		data = self.data
+		mass = self.mass
+		nb8 = self.nb8
+		links = self.waterLinks()
+		sea = self.seaMap()
+		seen = [False] * self.N
+		bodies = []
+		for o in xrange(self.N):
+			if seen[o] or sea[o] or data[o] != PlotTypes.PLOT_OCEAN:
+				continue
+			seen[o] = True
+			plots = [o]
+			masses = {}
+			i = 0
+			while i < len(plots):
+				p = plots[i]
+				for n in nb8[p]:
+					if mass[n] != -1:
+						masses[mass[n]] = True
+				for n in links[p]:
+					if not seen[n] and data[n] == PlotTypes.PLOT_OCEAN:
+						seen[n] = True
+						plots.append(n)
+				i += 1
+			bodies.append((plots, masses.keys()))
+		return bodies
+
+	def fillWater(self, plots, m):
+		g = self.massGroup[m]
+		for o in plots:
+			self.setLand(o, m, g)
+
+	def carveLakes(self, count, sizeMax):
+		"""Makes up to count lakes of 1 to sizeMax plots in the continents, with land of the same continent all around
+		each, and returns how many it made."""
+		if count <= 0:
+			return 0
+		data = self.data
+		mass = self.mass
+		ring = self.ring
+		dice = self.dice
+		water = []
+		for o in xrange(self.N):
+			if data[o] == PlotTypes.PLOT_OCEAN:
+				water.append(o)
+		inland = self.distanceMap(water, 2) # 2: no water among the 8 neighbours
+		cands = []
+		for o in xrange(self.N):
+			if inland[o] >= 2 and mass[o] != -1 and mass[o] < 1000:
+				cands.append(o)
+		for i in range(len(cands) - 1, 0, -1):
+			j = dice.get(i + 1, "Python - Planet Generator: lake order")
+			cands[i], cands[j] = cands[j], cands[i]
+		near = {} # plots within 2 of a new lake: the next lake keeps 2 plots of land between them
+		made = 0
+		for o in cands:
+			if made >= count:
+				break
+			if near.has_key(o) or not self.isSimple(o) or not self.keepsOrthogonalLinks(o):
+				continue
+			m = mass[o]
+			lake = [o]
+			self.setWater(o)
+			size = 1 + dice.get(sizeMax, "Python - Planet Generator: lake size")
+			for t in range(4 * size):
+				if len(lake) >= size:
+					break
+				p = ring[lake[dice.get(len(lake), "Python - Planet Generator: lake growth")]][SIDES[dice.get(4, "Python - Planet Generator: lake growth")]]
+				if p < 0 or mass[p] != m or inland[p] < 2 or near.has_key(p):
+					continue
+				if self.isSimple(p) and self.keepsOrthogonalLinks(p):
+					self.setWater(p)
+					lake.append(p)
+			for q in self.nearPlots(lake, 2):
+				near[q] = True
+			made += 1
+		return made
+
+	def nearPlots(self, plots, r):
+		"the plots within r (Chebyshev, x wraps) of any of plots"
+		W = self.W
+		result = {}
+		for o in plots:
+			x0 = o % W
+			y0 = o // W
+			for dy in range(-r, r + 1):
+				y = y0 + dy
+				if y < 0 or y >= self.H:
+					continue
+				for dx in range(-r, r + 1):
+					result[y * W + (x0 + dx) % W] = True
+		return result.keys()
+
+	def balanceAtSea(self, masses, target, mode):
+		"""Removes or adds continent land (landmasses in masses, biggest first) at the open sea until the continents
+		have target plots; no lake opens to the sea and no water is cut off."""
+		sea = self.seaMap()
+		order = []
+		for m in masses:
+			order.append((-len(self.massTiles[m]), m))
+		order.sort()
+		while self.contLand > target:
+			progress = False
+			for item in order:
+				if self.contLand <= target:
+					break
+				o = self._seaCandidate(item[1], sea, mode, False)
+				if o >= 0:
+					self.setWater(o)
+					sea[o] = True
+					progress = True
+			if not progress:
+				break
+		while self.contLand < target:
+			progress = False
+			for item in order:
+				if self.contLand >= target:
+					break
+				n = self._seaCandidate(item[1], sea, mode, True)
+				if n >= 0:
+					self.setLand(n, item[1], self.massGroup[item[1]])
+					sea[n] = False
+					progress = True
+			if not progress:
+				break
+
+	def _seaCandidate(self, m, sea, mode, grow):
+		"""a sea plot at a side of landmass m to become land (grow), or a land plot of m at the sea to become water; -1
+		if none. Samples first, then every coast plot."""
+		coast = self.massCoast[m]
+		if len(coast) == 0:
+			return -1
+		dice = self.dice
+		best = -1
+		bestValue = -9999
+		for t in range(16):
+			o = coast.pick(dice)
+			if grow:
+				o = self.ring[o][SIDES[dice.get(4, "Python - Planet Generator: grow direction")]]
+			if self._seaValid(o, m, sea, grow):
+				if grow:
+					v = self._growValue(o, mode)
+				else:
+					v = self._shrinkValue(o, mode)
+				if v > bestValue:
+					bestValue = v
+					best = o
+		if best >= 0:
+			return best
+		for o in coast.items:
+			if grow:
+				for i in SIDES:
+					n = self.ring[o][i]
+					if self._seaValid(n, m, sea, True):
+						return n
+			elif self._seaValid(o, m, sea, False):
+				return o
+		return -1
+
+	def _seaValid(self, o, m, sea, grow):
+		if o < 0:
+			return False
+		if grow:
+			return sea[o] and self.canAdd(o, self.massGroup[m], m) and self.keepsWaterLinked(o)
+		atSea = False
+		for i in SIDES:
+			n = self.ring[o][i]
+			if n >= 0 and self.data[n] == PlotTypes.PLOT_OCEAN:
+				if not sea[n]:
+					return False # a lake: it would join the sea
+				atSea = True
+		return atSea and self.isSimple(o) and self.keepsOrthogonalLinks(o)
 
 	def pieces(self, m):
 		"the 8-connected pieces of landmass m, biggest first"
@@ -2519,6 +2756,48 @@ def balanceLand(plan, contList, steps, target, growMode, shrinkMode, useBuilders
 				progress = True
 		if not progress:
 			break
+
+def shapeLakes(plan, contList, perLake, target, mode):
+	"""K-Mod-Magnus, "Lakes" option: fills the water the open sea doesn't reach, except one lake on the continents per
+	perLake plots of their land (none for 0), makes new lakes where there are too few, and gives the continents exactly
+	target plots of land again. Returns the lakes."""
+	dice = plan.dice
+	keep = []
+	merged = {} # island landmass -> the landmass around it, which took it in
+	for plots, masses in plan.lakeBodies():
+		ranked = []
+		for k in masses:
+			while merged.has_key(k):
+				k = merged[k]
+			ranked.append((k >= 1000, -len(plan.massTiles[k]), k))
+		ranked.sort()
+		host = ranked[0][2] # the continent around the water, else the biggest island
+		if perLake > 0 and host < 1000 and len(ranked) == 1 and len(plots) <= LAKE_MAX_SIZE:
+			keep.append((plots, host))
+			continue
+		# islands in the water become part of the land around it
+		for item in ranked[1:]:
+			k = item[2]
+			if k == host:
+				continue
+			islandPlots = list(plan.massTiles[k].items)
+			for o in islandPlots:
+				plan.setWater(o)
+			plots = plots + islandPlots
+			merged[k] = host
+		plan.fillWater(plots, host)
+	want = 0
+	if perLake > 0:
+		want = target // perLake
+	while len(keep) > want:
+		plots, m = keep.pop(dice.get(len(keep), "Python - Planet Generator: lake kept"))
+		plan.fillWater(plots, m)
+	made = plan.carveLakes(want - len(keep), 4)
+	masses = []
+	for continent in contList:
+		masses.append(continent.mass)
+	plan.balanceAtSea(masses, target, mode)
+	return len(keep) + made
 
 def generateRandomMap():
 	"""Can be overridden if you want to manually control the sequence in which plot types, heights, and terrain are generated.
@@ -2872,6 +3151,9 @@ def generatePlotTypes():
 	coastline = getSelValue("coastline") #K-Mod-Magnus
 	if coastline is None:
 		coastline = 0
+	lakes = getSelValue("lakes") #K-Mod-Magnus: land plots per lake, -1 for the lakes the land comes with
+	if lakes is None:
+		lakes = -1
 	# a range of rivals is picked here, once: the number sizes the home continent and sets the starts
 	homeRivals = getSelValue("home_rivals") #K-Mod-Magnus
 	if homeRivals is None:
@@ -2980,6 +3262,7 @@ def generatePlotTypes():
 	#world is two-dimensional array which wraps in X automagically, so you may not worry about edges
 	world = worldArray([iW,iH],PlotTypes.PLOT_OCEAN)
 	plan = LandPlan(world, continentSeparation, allowLandNearIce, dice)
+	plan.waterSides = lakes >= 0
 
 	# lonely islands: the number asked for, or a share of all the empty spots
 	islandMin, islandMax, islandRadius = islandSizeRange(lonelyIslandSize)
@@ -3227,12 +3510,22 @@ def generatePlotTypes():
 
 	if debugChecks and not archipelago:
 		plan.check("islands", len(contList))
+	lakeCount = -1
+	if lakes >= 0:
+		if coastline > 0:
+			mode = "coast"
+		else:
+			mode = "compact"
+		lakeCount = shapeLakes(plan, contList, lakes, targetLand, mode)
+		print "Planet Generator: %d lakes, continents at %d plots" % (lakeCount, plan.contLand)
+		if debugChecks and not archipelago:
+			plan.check("lakes option", len(contList))
 	global landPlan
 	global landSettings
 	landPlan = plan
 	landSettings = {"ocean": oceanPercentage, "separation": continentSeparation, "continents": len(contList),
 		"minIslandSize": minIslandSize, "archipelago": archipelago, "coastline": coastline, "targetLand": targetLand,
-		"continentLand": plan.contLand, "islandLand": plan.land - plan.contLand}
+		"continentLand": plan.contLand, "islandLand": plan.land - plan.contLand, "lakes": lakeCount}
 
 	global continentAnchors
 	continentAnchors = []
@@ -3685,9 +3978,12 @@ def getRiverAltitude(argsList):
 	"Returns the altitude level of pPlot (rivers will flow to the lowest point)."
 	CyPythonMgr().allowDefaultImpl()
 
-# default implementation
 def addLakes():
-	"Can override to control where lakes are added on the map"
+	"""Can override to control where lakes are added on the map. K-Mod-Magnus: with the "Lakes" option set the game
+	adds none of its own."""
+	lakes = getSelValue("lakes")
+	if lakes is not None and lakes >= 0:
+		return
 	CyPythonMgr().allowDefaultImpl()
 
 #Step 4: add features to your terrain
