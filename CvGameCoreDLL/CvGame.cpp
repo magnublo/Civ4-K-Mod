@@ -321,6 +321,11 @@ void CvGame::regenerateMap()
 
 	setFinalInitialized(false);
 
+	// regenerate map (written by Claude): no unit stays selected while the units die. Killing the selected unit runs
+	// the end of turn test (CvGame::cycleSelectionGroups), which, with no units left and a unit moved this turn (a
+	// founded city), ends the turn.
+	gDLL->getInterfaceIFace()->clearSelectionList();
+
 	for (iI = 0; iI < MAX_PLAYERS; iI++)
 	{
 		GET_PLAYER((PlayerTypes)iI).killUnits();
@@ -342,12 +347,38 @@ void CvGame::regenerateMap()
 		GET_PLAYER((PlayerTypes)iI).setStartingPlot(NULL, false);
 	}
 
+	// regenerate map (written by Claude): the main menu offers this also after civs have met. Civs that aren't at war
+	// forget each other, so contact on the new map comes from the new starts, as in a new game.
+	for (iI = 0; iI < MAX_CIV_TEAMS; iI++)
+	{
+		CvTeam& kTeam = GET_TEAM((TeamTypes)iI);
+		for (int iJ = iI + 1; iJ < MAX_CIV_TEAMS; iJ++)
+		{
+			if (!kTeam.isAtWar((TeamTypes)iJ) && !kTeam.isVassal((TeamTypes)iJ) && !GET_TEAM((TeamTypes)iJ).isVassal((TeamTypes)iI))
+			{
+				kTeam.forgetContact((TeamTypes)iJ);
+			}
+		}
+	}
+
 	for (iI = 0; iI < MAX_TEAMS; iI++)
 	{
 		GC.getMapINLINE().setRevealedPlots(((TeamTypes)iI), false);
 	}
 
 	gDLL->getEngineIFace()->clearSigns();
+
+	// regenerate map (written by Claude): the plots lose what belongs to the old map, the culture of a city founded this
+	// turn and their script data (the map script writes its own again)
+	for (iI = 0; iI < GC.getMapINLINE().numPlotsINLINE(); iI++)
+	{
+		CvPlot* pLoopPlot = GC.getMapINLINE().plotByIndexINLINE(iI);
+		for (int iJ = 0; iJ < MAX_PLAYERS; iJ++)
+		{
+			pLoopPlot->setCulture((PlayerTypes)iJ, 0, true, false);
+		}
+		pLoopPlot->setScriptData("");
+	}
 
 	GC.getMapINLINE().erasePlots();
 

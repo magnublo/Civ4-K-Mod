@@ -241,6 +241,7 @@ public:
 
 	bool isHasMet(TeamTypes eIndex) const;																		// Exposed to Python
 	void makeHasMet(TeamTypes eIndex, bool bNewDiplo);
+	void forgetContact(TeamTypes eTeam); // regenerate map (written by Claude)
 
 	// K-Mod
 	bool isHasSeen(TeamTypes eIndex) const { return m_abHasSeen[eIndex]; };

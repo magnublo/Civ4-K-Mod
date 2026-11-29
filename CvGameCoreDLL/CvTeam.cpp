@@ -3940,6 +3940,56 @@ void CvTeam::makeHasMet(TeamTypes eIndex, bool bNewDiplo)
 	}
 }
 
+// regenerate map (written by Claude): this team and eTeam know nothing of each other again, as before they met: not
+// met, not seen, and their players remember nothing of each other.
+void CvTeam::forgetContact(TeamTypes eTeam)
+{
+	CvTeam& kTeam = GET_TEAM(eTeam);
+
+	if (!isHasMet(eTeam) && !isHasSeen(eTeam) && !kTeam.isHasMet(getID()) && !kTeam.isHasSeen(getID()))
+	{
+		return;
+	}
+
+	m_abHasMet[eTeam] = false;
+	m_abHasSeen[eTeam] = false;
+	kTeam.m_abHasMet[getID()] = false;
+	kTeam.m_abHasSeen[getID()] = false;
+	AI_setHasMetCounter(eTeam, 0);
+	kTeam.AI_setHasMetCounter(getID(), 0);
+
+	for (PlayerTypes i = (PlayerTypes)0; i < MAX_PLAYERS; i = (PlayerTypes)(i+1))
+	{
+		CvPlayerAI& kPlayer = GET_PLAYER(i);
+		if (!kPlayer.isAlive() || (kPlayer.getTeam() != getID() && kPlayer.getTeam() != eTeam))
+		{
+			continue;
+		}
+		TeamTypes eOtherTeam = (kPlayer.getTeam() == getID() ? eTeam : getID());
+		for (PlayerTypes j = (PlayerTypes)0; j < MAX_PLAYERS; j = (PlayerTypes)(j+1))
+		{
+			if (!GET_PLAYER(j).isAlive() || GET_PLAYER(j).getTeam() != eOtherTeam)
+			{
+				continue;
+			}
+			for (int iMemory = 0; iMemory < NUM_MEMORY_TYPES; iMemory++)
+			{
+				kPlayer.AI_changeMemoryCount(j, (MemoryTypes)iMemory, -kPlayer.AI_getMemoryCount(j, (MemoryTypes)iMemory));
+			}
+			kPlayer.AI_setFirstContact(j, false);
+			kPlayer.AI_updateAttitudeCache(j);
+		}
+	}
+
+	updateTechShare();
+	kTeam.updateTechShare();
+
+	if (getID() == GC.getGameINLINE().getActiveTeam() || eTeam == GC.getGameINLINE().getActiveTeam())
+	{
+		gDLL->getInterfaceIFace()->setDirty(Score_DIRTY_BIT, true);
+	}
+}
+
 
 bool CvTeam::isAtWar(TeamTypes eIndex) const
 {

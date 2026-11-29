@@ -2079,46 +2079,11 @@ bool CvDLLButtonPopup::launchMainMenuPopup(CvPopup* pPopup, CvPopupInfo &info)
 		gDLL->getInterfaceIFace()->popupAddGenericButton(pPopup, gDLL->getText("TXT_KEY_POPUP_RETIRE").c_str(), NULL, MM_RETIRE, WIDGET_GENERAL, MM_RETIRE, 0, true, POPUP_LAYOUT_STRETCH, DLL_FONT_CENTER_JUSTIFY);
 	}
 
+	// regenerate map (written by Claude): offered all through the first turn of a single player game, also when civs
+	// have met or Python keeps data in the game or on plots (CvGame::regenerateMap undoes the contact and the plot data)
 	if ((GC.getGameINLINE().getElapsedGameTurns() == 0) && !(GC.getGameINLINE().isGameMultiPlayer()) && !(GC.getInitCore().getWBMapScript()))
 	{
-		// Don't allow if there has already been diplomacy
-		bool bShow = true;
-		for (int i = 0; bShow && i < MAX_CIV_TEAMS; i++)
-		{
-			for (int j = i+1; bShow && j < MAX_CIV_TEAMS; j++)
-			{
-				if (GET_TEAM((TeamTypes)i).isHasMet((TeamTypes)j))
-				{
-					bShow = false;
-				}
-			}
-		}
-
-		if (bShow)
-		{
-			if (!GC.getGameINLINE().getScriptData().empty())
-			{
-				bShow = false;
-			}
-		}
-
-		if (bShow)
-		{
-			for (int i = 0; i < GC.getMapINLINE().numPlots(); ++i)
-			{
-				CvPlot* pPlot = GC.getMapINLINE().plotByIndexINLINE(i);
-				if (!pPlot->getScriptData().empty())
-				{
-					bShow = false;
-					break;
-				}
-			}
-		}
-
-		if (bShow)
-		{
-			gDLL->getInterfaceIFace()->popupAddGenericButton(pPopup, gDLL->getText("TXT_KEY_POPUP_REGENERATE_MAP").c_str(), NULL, MM_REGENERATE_MAP, WIDGET_GENERAL, MM_REGENERATE_MAP, 0, true, POPUP_LAYOUT_STRETCH, DLL_FONT_CENTER_JUSTIFY);
-		}
+		gDLL->getInterfaceIFace()->popupAddGenericButton(pPopup, gDLL->getText("TXT_KEY_POPUP_REGENERATE_MAP").c_str(), NULL, MM_REGENERATE_MAP, WIDGET_GENERAL, MM_REGENERATE_MAP, 0, true, POPUP_LAYOUT_STRETCH, DLL_FONT_CENTER_JUSTIFY);
 	}
 
 	if (GC.getGameINLINE().canDoControl(CONTROL_LOAD_GAME))

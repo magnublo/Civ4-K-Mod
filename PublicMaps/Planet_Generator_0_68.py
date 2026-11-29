@@ -57,6 +57,8 @@ v. 0.68 K-Mod-Magnus (2026, written with Claude for the K-Mod-Magnus mod; the pl
   picking the map); the choices are kept in the cfg file and the map is made from them, so not for multiplayer.
 - Fixed: a crash in continent growth (part bookkeeping), peaks filling one-plot lakes, and plots near the map's
   x seam and edges in two helpers.
+- Fixed: Regenerate Map in a game loaded from a save failed (the settings read when a map is set up were missing)
+  and left the plot types to the game.
 
 v. 0.68
 - Coordinate system changed to circular for continent growth calculation (faster, not so blocky shapes)
@@ -754,6 +756,32 @@ def getGridSize(argsList):
 	return (int(fW), int(fH)) # K-Mod-Magnus: "Around center" made them fractions
 	# return (10, 6) # tiny
 	#return (32, 20) # huge
+
+def readSetupSettings():
+	"""K-Mod-Magnus: the settings getGridSize and getTopLatitude read when a new map is set up, for Regenerate Map in a
+	game loaded from a save, where neither ran. The choices are the settings window's last ones (the cfg), which are the
+	loaded map's own unless they changed since. The map keeps its size."""
+	global continentCount
+	global continentSeparation
+	global worldTypes
+	global chosenWorldType
+	loadMapOptionDefaults()
+	cgc = CyGlobalContext()
+	continentCount = getSelValue("continents")
+	if continentCount is None:
+		continentCount = 1
+	continentSeparation = getSelValue("continent_separation")
+	if continentSeparation is None:
+		continentSeparation = 3
+	worldTypes = [cgc.getWorldInfo(i) for i in range(cgc.getNumWorldInfos())]
+	chosenWorldType = -1
+	ovW, ovH = readSelValue("map_size")
+	if ovW <= 0:
+		for index, worldType in enumerate(worldTypes):
+			if cgc.getInfoTypeForString(worldType.getType()) == cgc.getMap().getWorldSize():
+				chosenWorldType = index
+				break
+	initClimateSettings()
 
 # array wrapper with binary search optimization
 # usage:
@@ -3154,6 +3182,9 @@ def generatePlotTypes():
 	global continentAreaIDs
 
 	poleSeparation = 3
+
+	if not worldTypes: # K-Mod-Magnus: Regenerate Map in a game loaded from a save
+		readSetupSettings()
 
 	cgc = CyGlobalContext()
 	map = cgc.getMap()
